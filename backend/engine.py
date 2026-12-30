@@ -6,6 +6,8 @@ from decimal import Decimal
 from math import ceil
 from pydantic import BaseModel, Field
 
+from .evidence import TERMS, findings
+
 PDF = (
     "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/"
     "V2Ministry/o/office-probashi/2026/11/9f9ccf2e-8e16-4efa-9a5b-14ce9d8bfc41.pdf"
@@ -26,21 +28,15 @@ ROWS = {
     ],
 }
 BN = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
-PAIRS = {
-    "food": (
-        r"free food|food (?:is )?free|খাবার ফ্রি",
-        r"food at employee.s expense|খাবার নিজের",
-    ),
-    "overtime": (r"overtime subject to availability|ওভারটাইম অনিশ্চিত", None),
-    "housing": (r"accommodation provided", None),
-    "passport": (r"retain (?:your )?passport|passport held by", None),
-    "deductions": (r"subject to deductions", None),
-    "pay_now": (
-        r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)|(?:pay|send).{0,45}?today",
-        None,
-    ),
-    "receipt": (r"রসিদ পরে|রশিদ পরে|receipt later", None),
+WARNINGS = {
+    "passport": r"retain (?:your )?passport|passport held by",
+    "deductions": r"subject to deductions",
+    "receipt": r"রসিদ পরে|রশিদ পরে|receipt later",
 }
+PRESSURE = (
+    r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)"
+    r"|(?:pay|send).{0,45}?today"
+)
 
 
 class Check(BaseModel):
@@ -106,7 +102,7 @@ def pressure_quote(text):
             part, re.I,
         ):
             continue
-        if match := re.search(PAIRS["pay_now"][0], part, re.I):
+        if match := re.search(PRESSURE, part, re.I):
             return match.group()
 
 
@@ -154,15 +150,16 @@ def analyze(query):
     elif not re.search(r"usd|ডলার|\$|\d+\s*(?:sar|রিয়াল|টাকা|bdt)", text):
         status = "missing"
     clauses = []
-    for key, (yes, no) in PAIRS.items():
-        for label, s in [("offer", query.offer), ("contract", query.contract)]:
-            for pattern, kind in ((yes, key), (no, "paid_food")):
-                if kind == "pay_now":
-                    if quote := pressure_quote(s):
-                        clauses.append(dict(source=label, kind=kind, quote=quote))
-                    continue
-                if pattern and (m := re.search(pattern, s, re.I)):
-                    clauses.append(dict(source=label, kind=kind, quote=m.group()))
+    for label, raw in [("offer", query.offer), ("contract", query.contract)]:
+        # Keep the existing response shape and bilingual vocabulary.
+        for row in findings([raw]):
+            if row["kind"] in TERMS:
+                clauses.append(dict(source=label, kind=row["kind"], quote=row["quote"]))
+        for kind, pattern in WARNINGS.items():
+            if match := re.search(pattern, raw, re.I):
+                clauses.append(dict(source=label, kind=kind, quote=match.group()))
+        if quote := pressure_quote(raw):
+            clauses.append(dict(source=label, kind="pay_now", quote=quote))
     same_job = bool(
         target and contains(contract, target[0]) and contains(contract, target[1])
     )
