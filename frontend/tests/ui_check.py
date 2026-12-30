@@ -76,7 +76,7 @@ def u1_guidance(p):
     for text, expected in (
         ("Basic USD 345/month", "No agency RL number"),
         ("RL-1 and RL-2 USD 345", "Several RL numbers"),
-        ("RL-9999 Basic USD 345/month", "does not prove the offer is false"),
+        ("RL-9999 Basic USD 345/month", "agency was not matched"),
         ("RL2062 Basic USD 345/month", "company, job title, country"),
         ("RL2062 USD 300 or USD 400", "one salary in USD"),
         (PUBLISHED, "basic monthly pay"),
@@ -133,7 +133,7 @@ def u2_focus(p):
 def u2_long_text(p):
     """Very long names fit in both languages at every target width."""
     submit(p, LONG)
-    for width in (360, 390, 768, 1280):
+    for width in (320, 360, 390, 640, 768, 1280):  # 320, 640: 200% zoom
         p.set_viewport_size({"width": width, "height": 780})
         for en in (False, True):
             language(p, en)
@@ -282,6 +282,91 @@ def u3_draft(p):
     assert printer.is_disabled() and p.locator(".print").text_content() == ""
     assert len(asked) == 2
     fits(p)
+
+
+def u1_agency(p):
+    """A name conflict is explained apart from an RL we do not hold."""
+    language(p, True)
+    for name, expected in (("Other", "not the one registered"), ("Agency Demo", "Listed active")):
+        submit(p, "RL-DEMO Basic USD 345/month\nAgency: " + name)
+        assert expected in p.locator("article").inner_text(), name
+    submit(p, "RL-9999 USD 345")
+    assert "does not prove the offer is false" in p.locator("article").inner_text()
+
+
+def u3_slip_upload(p):
+    """Real OCR fills the payslip, and nothing is compared before confirmation."""
+    lines = "Basic salary: USD 280<br>Overtime: USD 0<br>Allowance: USD 0<br>Deductions: USD 20<br>Net pay: USD %s"
+    shots = []
+    for net in ("260", "250"):
+        p.set_content("<body style='font:30px Arial;line-height:2;width:640px'>" + lines % net)
+        p.set_viewport_size({"width": 700, "height": 400})
+        shots.append({"name": "slip.png", "mimeType": "image/png", "buffer": p.screenshot()})
+    p.set_viewport_size({"width": 360, "height": 780})
+    p.goto(URL)
+    records(p)
+    picker, result = p.locator("#slip-file"), p.locator("[aria-live]")
+    picker.set_input_files(shots[0])
+    p.get_by_text("Amounts are filled in").wait_for(timeout=20000)
+    values = [p.locator(".grid").nth(1).locator("input").nth(i).input_value() for i in range(3)]
+    assert values == ["280", "20", "0"], values
+    assert "below the contract" not in result.inner_text()
+    p.get_by_label("Yes, a full month").check()
+    assert "$20 below the contract" in result.inner_text()
+    fits(p)
+    picker.set_input_files(shots[1])
+    p.get_by_text("Net pay: USD 250").wait_for(timeout=20000)
+    p.get_by_label("Yes, a full month").check()
+    assert "says $250 in hand" in result.inner_text(), result.inner_text()
+    assert p.get_by_label("Payslip figures").count() == 0
+
+
+def u4_loan(p):
+    """Loan charges, shortfall and later instalments appear, with sample totals intact."""
+    sample(p)
+    language(p, True)
+    p.locator(".space .primary").click()
+    p.get_by_label("I borrowed money").check()
+    go = p.get_by_text("Calculate", exact=True)
+
+    def loan(*values):
+        for i, v in enumerate(values):
+            p.locator(".loan input").nth(i).fill(v)
+        go.click()
+
+    loan("240000", "10550", "24", "1")
+    box = p.locator(".summary")
+    box.wait_for()
+    text = box.inner_text()
+    for part in ("33 months", "1,33,200", "13,200", "15,000"):
+        assert part in text, (part, text)
+    p.locator("summary").click()
+    assert p.locator("tbody tr").count() == 24
+    assert "4,450" in p.locator("tbody tr").first.inner_text()
+    tall = p.locator("td").evaluate_all("c=>c.filter(e=>e.getClientRects()[0].height>45).length")
+    assert tall == 0, "amounts wrap in the middle"
+    fits(p)
+    language(p, False)
+    assert "মাসে মাসে হিসাব" in box.inner_text()
+    fits(p)
+    language(p, True)
+    loan("240000", "20000", "30", "2")
+    text = box.inner_text()
+    assert "short by up to ৳5,000" in text and "remain after the contract" in text, text
+    alert = p.locator("[role=alert]")
+    for values, reason in (
+        (("240000", "100", "24", "1"), "do not repay"),
+        (("900000", "90000", "24", "1"), "more than the total"),
+        (("240000", "", "24", "1"), "Check the values"),
+    ):
+        loan(*values)
+        assert reason in alert.inner_text(), values
+        assert alert.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}")
+        assert box.count() == 0
+    p.get_by_label("I borrowed money").uncheck()
+    go.click()
+    box.wait_for()
+    assert "32 months" in box.inner_text() and p.locator("table").count() == 0
 
 
 def main():

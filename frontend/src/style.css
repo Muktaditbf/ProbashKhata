@@ -681,3 +681,44 @@ article fieldset label:has(input[type]) {
 .between button {
   flex: none;
 }
+
+.note {
+  scroll-margin: 14px;
+}
+.scroll {
+  max-height: 340px;
+  overflow: auto;
+}
+summary {
+  min-height: 44px;
+  padding: 9px 0;
+  color: var(--green);
+  font-weight: 570;
+  cursor: pointer;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+th,
+td {
+  padding: 7px 5px;
+  overflow-wrap: normal;
+  text-align: right;
+  font-weight: 450;
+  border-bottom: 1px solid var(--line);
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: #e9f5ed;
+  font-weight: 620;
+}
+
+td {
+  white-space: nowrap;
+}
+.primary + .summary {
+  margin-top: 20px;
+}

@@ -25,6 +25,13 @@ import Travel from "./Travel";
 import { findAmount, toDigits } from "./source";
 import { layoutDraft } from "./draft";
 import {
+  LoanFields,
+  LoanSummary,
+  loanSchedule,
+  type LoanInput,
+  type LoanResult,
+} from "./Loan";
+import {
   canHear,
   hear,
   readableLines,
@@ -51,6 +58,7 @@ type Report = {
   monthly: boolean;
   contractMonthly: boolean;
   missingRL: boolean;
+  agencyStatus?: "listed" | "unknown" | "expired" | "conflict";
 };
 /** Bengali text, English text, and "info" when nothing went wrong. */
 type Note = [string, string, "info"?];
@@ -66,6 +74,16 @@ type Summary = {
   balance: number;
   limit: number;
   left: number;
+  loan?: LoanResult;
+};
+type SlipRead = {
+  fields: Partial<
+    Record<
+      "basic" | "overtime" | "allowance" | "deductions" | "net",
+      { quote: string; currency: string; value: number }
+    >
+  >;
+  invalid: string[];
 };
 const hearing: Record<HearFailure, Note> = {
   unsupported: [
@@ -141,7 +159,9 @@ function App() {
   );
   const [omitted, setOmitted] = state<Evidence[]>([]),
     [month, setMonth] = state<"" | "full" | "part">(""),
-    [stale, setStale] = state(false);
+    [stale, setStale] = state(false),
+    [loan, setLoan] = state<LoanInput | null>(null),
+    [scan, setScan] = state<SlipRead | null>(null);
   const t = (bn: string, eng: string) => (en ? eng : bn);
   const n = (v: number) =>
     v.toLocaleString(en ? "en-IN" : "bn-BD", { maximumFractionDigits: 2 });
@@ -196,6 +216,10 @@ function App() {
     error(null);
     window.scrollTo(0, 0);
   }
+  useEffect(() => {
+    if (err)
+      document.querySelector(".note")?.scrollIntoView({ block: "nearest" });
+  }, [err]);
   /** Evidence changed: keep the worker's wording but ask for a fresh review. */
   function changed() {
     setStale(true);
@@ -216,6 +240,8 @@ function App() {
     write("");
     setOmitted([]);
     setMonth("");
+    setLoan(null);
+    setScan(null);
     edit(false);
     setSlip({ base: "", cut: "", additional: "" });
     setMoney({
@@ -364,8 +390,61 @@ function App() {
       },
     );
   }
-  function fileButton(second = false, main = false) {
-    const id = second ? "contract-file" : "ad-file";
+  async function readSlip(file: File) {
+    setBusy(true);
+    error(null);
+    const now = version.current;
+    try {
+      if (file.size > 5242880) throw new Error("413");
+      const doc = await api("read", file);
+      const found: SlipRead = await api("payslip", {
+        pages: doc.pages || [doc.text],
+      });
+      if (now !== version.current) return;
+      const f = found.fields;
+      if (Object.values(f).some((x) => x.currency !== "USD"))
+        return error([
+          "এই স্লিপ ডলারে নয়। এখন শুধু ডলারের স্লিপ মেলানো যায়।",
+          "This payslip is not in USD. Only USD payslips can be compared now.",
+        ]);
+      const amount = (x?: { value: number }) => (x ? String(x.value) : "");
+      setSlip({
+        base: amount(f.basic),
+        cut: amount(f.deductions),
+        additional:
+          f.overtime && f.allowance
+            ? String(f.overtime.value + f.allowance.value)
+            : "",
+      });
+      setMonth("");
+      setScan(found);
+      changed();
+      error(
+        f.basic
+          ? [
+              "স্লিপের অঙ্ক বসানো হয়েছে। নিজে মিলিয়ে নিন, তারপর পুরো মাস কি না জানান।",
+              "Amounts are filled in. Compare them with the payslip, then answer the full month question.",
+              "info",
+            ]
+          : [
+              "স্লিপে মূল বেতন স্পষ্ট পাওয়া যায়নি। অঙ্কগুলো নিজে লিখুন।",
+              "Basic pay was not clear on the payslip. Please type the amounts.",
+            ],
+      );
+    } catch {
+      error([
+        "স্লিপ পড়া যায়নি। অঙ্কগুলো নিজে লিখুন।",
+        "The payslip could not be read. Please type the amounts.",
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function fileButton(
+    kind: "offer" | "contract" | "slip" = "offer",
+    main = false,
+  ) {
+    const id = kind + "-file";
     return (
       <>
         <input
@@ -375,7 +454,9 @@ function App() {
           type="file"
           accept="image/png,image/jpeg,application/pdf"
           onChange={(e) => {
-            loadFile(e.target.files?.[0], second);
+            const file = e.target.files?.[0];
+            if (file && kind === "slip") readSlip(file);
+            else loadFile(file, kind === "contract");
             e.target.value = "";
           }}
         />
@@ -384,9 +465,13 @@ function App() {
           htmlFor={id}
         >
           <ArrowUpFromLine />
-          {second
-            ? t("চুক্তি আপলোড", "Upload contract")
-            : t("ছবি বা পিডিএফ দিন", "Upload photo or PDF")}
+          {
+            {
+              offer: t("ছবি বা পিডিএফ দিন", "Upload photo or PDF"),
+              contract: t("চুক্তি আপলোড", "Upload contract"),
+              slip: t("স্লিপের ছবি দিন", "Upload payslip"),
+            }[kind]
+          }
         </label>
       </>
     );
@@ -419,19 +504,59 @@ function App() {
     summary(null);
     error(null);
     if (!w || Object.values(money).some((v) => !v)) return error(invalid);
+    const schedule = loan && loanSchedule(loan, money.cost);
+    if (typeof schedule === "string")
+      return error(
+        {
+          missing: invalid,
+          "above-cost": [
+            "ঋণ যাওয়ার মোট খরচের চেয়ে বেশি হতে পারে না।",
+            "The loan cannot be more than the total migration cost.",
+          ] as Note,
+          "not-repaid": [
+            "সব কিস্তি মিলিয়ে ঋণ শোধ হয় না। কিস্তির টাকা ও সংখ্যা আবার দেখুন।",
+            "These instalments do not repay the loan. Check the amount and number.",
+          ] as Note,
+        }[schedule],
+      );
     try {
       const now = ++sums.current;
-      const x = await api("budget", { ...money, wage: w });
-      if (now === sums.current) summary(x);
-    } catch {
-      error(invalid);
+      const input = { ...money, wage: w };
+      if (!loan || !schedule) {
+        const x: Summary = await api("budget", input);
+        if (now === sums.current) summary(x);
+        return;
+      }
+      const x: LoanResult & Omit<Summary, "left"> = await api(
+        "budget/schedule",
+        { ...input, months: +money.months, borrowed: loan.borrowed, schedule },
+      );
+      if (now === sums.current)
+        summary({
+          ...x,
+          left: x.flow[0].available + x.flow[0].payment,
+          loan: x,
+        });
+    } catch (e) {
+      error(
+        (e as Error).message === "422"
+          ? invalid
+          : [
+              "হিসাব করা যায়নি। একটু পরে আবার চেষ্টা করুন।",
+              "Could not calculate. Please try again shortly.",
+            ],
+      );
     }
   }
   const total = payments.reduce((a, b) => a + b.amount, 0),
     noReceipt = payments.reduce((a, b) => a + (b.receipt ? 0 : b.amount), 0);
   // Only a full month on the same contract basis is comparable.
-  const slipReady = month === "full" && Object.values(slip).every(Boolean);
   const takeHome = +slip.base - +slip.cut + +slip.additional;
+  const slipFilled = Object.values(slip).every(Boolean);
+  const printedNet = scan?.fields.net?.value;
+  const netDiffers =
+    slipFilled && printedNet != null && Math.abs(printedNet - takeHome) > 0.005;
+  const slipReady = month === "full" && slipFilled && !netDiffers;
   const diff =
     slipReady && r?.contractMonthly && r.contractPay
       ? +slip.base - r.contractPay
@@ -531,6 +656,23 @@ function App() {
       </div>
     );
   }
+  /** Says why a licence is not confirmed, without judging the offer. */
+  function agencyGap(x: Report) {
+    if (x.agencyStatus === "conflict")
+      return t(
+        "অফারে লেখা এজেন্সির নাম আর এই আরএল নম্বরের এজেন্সি এক নয়। সরকারি তালিকা দেখে অফিসে ফোন করুন।",
+        "The agency name in the offer is not the one registered to this RL number. Check the official list and call the office.",
+      );
+    if (x.agencyStatus === "expired")
+      return t(
+        "আমাদের কপি অনুযায়ী এই লাইসেন্সের মেয়াদ শেষ। সরকারি তালিকায় বর্তমান অবস্থা দেখুন।",
+        "Our copy shows this licence as expired. Check its current status on the official list.",
+      );
+    return t(
+      "এই আরএল আমাদের সীমিত তালিকায় মেলেনি। এতে অফার ভুয়া প্রমাণ হয় না। সরকারি তালিকায় দেখুন।",
+      "This RL does not match our limited list. That does not prove the offer is false. Check the official list.",
+    );
+  }
   function gaps(x: Report) {
     const list: string[] = [];
     if (x.missingRL)
@@ -550,8 +692,8 @@ function App() {
     else if (!x.license)
       list.push(
         t(
-          "এই আরএল বা এজেন্সির নাম আমাদের সীমিত তালিকার সঙ্গে মেলেনি। এতে অফার ভুয়া প্রমাণ হয় না। সরকারি তালিকায় দেখুন।",
-          "This RL or agency name does not match our limited list. That does not prove the offer is false. Check the official list.",
+          "এজেন্সি মেলেনি। কারণ নিচে ‘টাকা দেওয়ার আগে’ অংশে আছে।",
+          "The agency was not matched. The reason is under “Before you pay”.",
         ),
       );
     else if (!x.reference)
@@ -827,7 +969,10 @@ function App() {
           </p>
         )}
         {err && (
-          <p role={err[2] ? "status" : "alert"} className={err[2] && "info"}>
+          <p
+            role={err[2] ? "status" : "alert"}
+            className={"note" + (err[2] ? " info" : "")}
+          >
             {t(err[0], err[1])}
           </p>
         )}
@@ -851,7 +996,7 @@ function App() {
                   )}
                 </p>
                 <div className="row">
-                  {fileButton(false, true)}
+                  {fileButton("offer", true)}
                   <button
                     className="button outline"
                     onClick={() => action("offer")}
@@ -956,7 +1101,7 @@ function App() {
                         }}
                       />
                     </label>
-                    {fileButton(true)}
+                    {fileButton("contract")}
                   </>
                 )}
                 <div className="row space">
@@ -1079,10 +1224,12 @@ function App() {
                       " · " +
                       t("তালিকায় সক্রিয়", "Listed active") +
                       (r.sample ? "" : " · 31/05/2028")
-                    : t(
-                        "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                        "Agency licence unverified.",
-                      )}
+                    : r.rl
+                      ? agencyGap(r)
+                      : t(
+                          "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                          "Agency licence unverified.",
+                        )}
                 </p>
                 <aside>
                   <TriangleAlert />
@@ -1127,8 +1274,8 @@ function App() {
                 <p>
                   {r?.sample ? demo + " · " : ""}
                   {t(
-                    "মাসিক আয় ডলারে দিন। সুদ, কর ও অপ্রত্যাশিত খরচ ধরা হয়নি।",
-                    "Enter monthly pay in USD. Excludes interest, taxes and unexpected costs.",
+                    "মাসিক আয় ডলারে দিন। কর ও অপ্রত্যাশিত খরচ ধরা হয়নি। ঋণ থাকলে নিচে যোগ করুন।",
+                    "Enter monthly pay in USD. Taxes and unexpected costs are not included. Add any loan below.",
                   )}
                 </p>
                 <div className="row">
@@ -1172,6 +1319,16 @@ function App() {
                     </React.Fragment>
                   ))}
                 </div>
+                <LoanFields
+                  value={loan}
+                  change={(x) => {
+                    setLoan(x);
+                    sums.current++;
+                    summary(null);
+                  }}
+                  field={field}
+                  t={t}
+                />
                 <button className="button primary" onClick={() => recalc()}>
                   <Calculator />
                   {t("হিসাব করুন", "Calculate")}
@@ -1184,7 +1341,12 @@ function App() {
                         : n(calc.months) + t(" মাস", " months")}
                     </h2>
                     <p>
-                      {t("প্রতি মাসে থাকবে", "Monthly remainder")}{" "}
+                      {calc.loan
+                        ? t(
+                            "কিস্তি দেওয়ার আগে মাসে থাকবে",
+                            "Monthly, before instalments",
+                          )
+                        : t("প্রতি মাসে থাকবে", "Monthly remainder")}{" "}
                       {tk(calc.left)}
                     </p>
                     <p>
@@ -1201,6 +1363,9 @@ function App() {
                       )}{" "}
                       {tk(calc.limit)}
                     </p>
+                    {calc.loan && (
+                      <LoanSummary result={calc.loan} t={t} n={n} tk={tk} />
+                    )}
                   </section>
                 )}
               </>
@@ -1292,6 +1457,13 @@ function App() {
                   {t("রসিদ নেই", "No receipt")} {tk(noReceipt)}
                 </p>
                 <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
+                {fileButton("slip")}
+                {scan &&
+                  Object.entries(scan.fields).map(([k, x]) => (
+                    <small key={k}>
+                      {t("যা লেখা আছে", "As written")} — “{x.quote}”
+                    </small>
+                  ))}
                 <div className="grid">
                   {(["base", "cut", "additional"] as const).map((k, i) => (
                     <React.Fragment key={k}>
@@ -1337,6 +1509,13 @@ function App() {
                       {t(
                         "আংশিক মাস চুক্তির সঙ্গে সরাসরি মেলানো যায় না। কত দিনের বেতন এবং কেন কাটা হয়েছে, লিখিত জানতে চান।",
                         "A partial month cannot be compared directly. Ask in writing which days were paid and why anything was deducted.",
+                      )}
+                    </p>
+                  ) : netDiffers ? (
+                    <p>
+                      {t(
+                        `স্লিপে হাতে পাওয়া $${n(printedNet || 0)} লেখা, কিন্তু এই অঙ্কে হয় $${n(takeHome)}। অঙ্কগুলো আবার দেখুন।`,
+                        `The payslip says $${n(printedNet || 0)} in hand, but these amounts give $${n(takeHome)}. Check them again.`,
                       )}
                     </p>
                   ) : slipReady ? (
