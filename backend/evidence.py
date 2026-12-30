@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 import re
+import textwrap
 from typing import Literal
 from unicodedata import normalize
 
@@ -31,8 +32,79 @@ PERIODS = {
 }
 
 
+# Full sentences used in standard contracts. Each rule needs its subject and its verb.
+WORKER = r"(?:employee|worker|helper|dsw|hsw|second party|he/she|she/he)\b"
+EMPLOYER = r"(?:employer|company|first party)\b"
+GIVES = rf"{EMPLOYER}[^:]{{0,40}}\b(?:shall|will|must|agrees? to)\s+(?:also\s+)?(?:provide|furnish|supply|give)\b"
+SENTENCES = {
+    "food": rf"{GIVES}.*\b(?:food|meals)\b",
+    "housing": rf"{GIVES}.*\b(?:living quarters|accommodation|housing|lodging)\b",
+    "medical_paid": rf"{EMPLOYER}.*\b(?:bear|pay|cover)\b.*\bmedical\b|\bfree medical\b",
+    "ticket_paid": rf"{EMPLOYER} (?:shall|will) (?:pay for|provide|bear)\b.*\btransportation\b.*\bback\b"
+                   r"|\bfree transportation\b.*\bback\b",
+    "passport_kept": r"\bpassports?\b.*\b(?:shall|will|must) remain in (?:her/his|his/her|his|her|their|the worker'?s?) possession\b",
+    "passport": rf"\bpassports?\b.*\b(?:kept|held|retained|surrendered)\b.*\b{EMPLOYER}|{EMPLOYER}.*\b(?:keep|hold|retain)\b.*\bpassports?\b",
+    "no_deductions": rf"{EMPLOYER} (?:shall|will|must|may) not deduct\b",
+    "deductions": rf"{EMPLOYER} (?:shall|will|may|can) deduct\b",
+    "exit_cost": rf"\b{WORKER}.*\bshall (?:pay\b.*\b(?:month'?s'? wages|months'? (?:wages|salary)|equivalent to)|shoulder\b.*\b(?:repatriation|return))",
+}
+NEGATED = re.compile(r"\b(?:not|no|never|unless|except|without|deduct\w*|own expense|employee'?s expense)\b")
+NUMBER = r"(?:[a-z]+ *)?\(? *(\d{1,3}) *\)?"
+WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+
+
+def sentences(text):
+    """Rejoin wrapped lines. Scanned bilingual pages leave stray non-Latin text between words."""
+    text = text.replace("’", "'").replace("‘", "'")
+    text = re.sub(r"[^\x00-\x7f]+", " ", text)
+    for part in re.split(r"\.(?!\d)|;|\n(?=\W{0,4}(?:\d{1,2}|[a-z])[.,:)] ?[A-Z])", text):
+        # Text without full stops would make the patterns slow, so read it in pieces.
+        yield from textwrap.wrap(" ".join(part.split()), 500)
+
+
+def prose(text):
+    for quote in sentences(text):
+        low = quote.lower()
+        plain = re.sub(r"free of (?:charge|cost)|(?:at )?no (?:cost|charge)|without (?:any )?charg\w+", " ", low)
+        short = quote if len(quote) <= 180 else quote[:180].rsplit(" ", 1)[0] + "…"
+        for kind, pattern in SENTENCES.items():
+            if not re.search(pattern, low):
+                continue
+            if kind in {"food", "housing", "medical_paid", "ticket_paid", "passport", "deductions"} and NEGATED.search(
+                    plain.replace("deduct", "", 1) if kind == "deductions" else plain):
+                continue
+            yield dict(quote=short, kind=kind)
+        # The term of this contract, not a renewal or a notice period.
+        if re.search(r"\bcontract (?:duration|period)\b|\bcontract shall be valid\b|\b(?:duration|period|term) of (?:the |this )?contract\b", low) \
+                and not re.search(r"\b(?:renew\w*|exten\w*|another|terminat\w*|notice)\b", low):
+            if match := re.search(rf"(?:{NUMBER}|\b({'|'.join(WORDS)})) *(years?|yrs?|months?)\b", low):
+                value = int(match[1]) if match[1] else WORDS[match[2]]
+                value *= 1 if match[3].startswith("month") else 12
+                if 0 < value <= 600:
+                    yield dict(quote=short, kind="months", value=value)
+        # Leave for every two years is a different unit and is left for the reader.
+        if re.search(r"\b(?:annual|vacation|paid) leave\b", low) and re.search(r"\b(?:every|per|each|a) year\b|\bannual leave\b", low) \
+                and not re.search(r"\b(?:two|three|\d) years\b", low):
+            if match := re.search(NUMBER + r"[a-z ]{0,20} days?\b", low):
+                if 0 < int(match[1]) <= 365:
+                    yield dict(quote=short, kind="leave_year", value=int(match[1]))
+
+
 def findings(pages):
     """Supply actual pages in document order, never split pages on blank lines."""
+    rows = labels(pages)
+    known = {(row["kind"], row.get("value")) for row in rows}
+    for page, text in enumerate(pages, 1):
+        for row in prose(text):
+            key = row["kind"], row.get("value")
+            if key not in known:
+                known.add(key)
+                rows.append(dict(page=page, **row))
+    return rows
+
+
+def labels(pages):
+    """Short complete statements, as offers and the sample write them."""
     rows = []
     for page, text in enumerate(pages, 1):
         for part in re.split(r"[|•;؛।\r\n]|\.(?!\d)", text):

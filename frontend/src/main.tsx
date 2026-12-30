@@ -577,7 +577,24 @@ function App() {
     unverified: t("বেতন যাচাই করা যায়নি", "Salary unverified"),
   };
   const clauses: Record<string, string> = {
-    food: t("খাবার বিনা মূল্যে", "Meals included"),
+    food: t("খাবার নিয়োগকর্তা দেবেন", "Employer provides meals"),
+    medical_paid: t(
+      "চিকিৎসার খরচ নিয়োগকর্তার",
+      "Employer pays for medical care",
+    ),
+    ticket_paid: t(
+      "যাওয়া ও ফেরার খরচ নিয়োগকর্তার",
+      "Employer pays travel both ways",
+    ),
+    passport_kept: t("পাসপোর্ট আপনার কাছেই থাকবে", "You keep your passport"),
+    no_deductions: t(
+      "বেতন থেকে টাকা কাটা যাবে না বলা আছে",
+      "Says pay will not be deducted",
+    ),
+    exit_cost: t(
+      "আগে চাকরি ছাড়লে আপনাকে টাকা দিতে হতে পারে",
+      "You may have to pay if you leave early",
+    ),
     paid_food: t("খাবার নিজের খরচে", "You pay for food"),
     housing: t(
       "আবাসনের ব্যবস্থা আছে। খরচ জেনে নিন।",

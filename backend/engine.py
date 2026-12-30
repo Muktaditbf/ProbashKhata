@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .registry import DIRECTORY, CHECKED, SOURCE
 from .permissions import PERMISSIONS, Job, cited, dated
-from .evidence import TERMS, findings, compare_terms
+from .evidence import SENTENCES, TERMS, findings, compare_terms
 
 # Fictional rows for the sample. Never mix them into the published permissions.
 DEMO = dict(currency="USD", basis="basic_monthly", fee=None, country=["Vietnam", "ভিয়েতনাম"], jobs=[
@@ -52,6 +52,8 @@ def contains(text, name):
 
 
 def salary(s):
+    # Contracts also write 400 US $, US$ 400 and 400 US dollars.
+    s = re.sub(r"(?<![a-z])u\.?s\.? *(?:\$|dollars?\b|d\b)|(?<=\d) *dollars?\b", " usd ", s)
     # Separate dates before looking for a numeric range next to a currency.
     s = re.sub(
         r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?!\d)",
@@ -71,6 +73,16 @@ def salary(s):
         return None
     value = values.pop()
     return value if 0 < value <= 10000000 else None
+
+
+def pay_line(s):
+    """A long contract says gross or weekly about other things. Keep the words beside the pay."""
+    hits = [m.start() for m in re.finditer(r"\$ *\d|\d *(?:u\.?s\.? *)?(?:\$|usd|dollars?|ডলার)|usd *\d", s)]
+    if len(s) < 400 or not hits:
+        return s
+    # Scans add stray amounts, so prefer those labelled as pay. Two different ones stay ambiguous.
+    paid = [at for at in hits if re.search(r"salary|wages?\b|\bpay\b|বেতন", s[max(0, at - 40):at])]
+    return " ".join(s[max(0, at - 60):at + 45] for at in paid or hits)
 
 
 def monthly(s):
@@ -173,7 +185,8 @@ def analyze(query):
         named(contract, known, "employer") - {target.employer}
         or named(contract, jobs, "role") - {target.role}
     ))
-    other = salary(contract) if not different_job else None
+    paid = pay_line(contract)
+    other = salary(paid) if not different_job else None
     comparable = bool(target and pay and comparable_pay(permission, text))
     alternatives = [
         [job.employer, job.role, job.low] for job in jobs
@@ -195,7 +208,7 @@ def analyze(query):
         # Keep the existing response shape and bilingual vocabulary.
         evidence[label] = findings([raw])
         for row in evidence[label]:
-            if row["kind"] in TERMS:
+            if row["kind"] in TERMS or row["kind"] in SENTENCES:
                 clauses.append(dict(source=label, kind=row["kind"], quote=row["quote"]))
         for kind, pattern in WARNINGS.items():
             if match := re.search(pattern, raw, re.I):
@@ -207,7 +220,7 @@ def analyze(query):
     )
     change = (
         other - pay
-        if pay and other and same_job and basis(text) and basis(contract)
+        if pay and other and same_job and basis(text) and basis(paid)
         else None
     )
     terms, counts = compare_terms(evidence["offer"], evidence["contract"], same_job)
@@ -215,7 +228,7 @@ def analyze(query):
     gap = (
         other - pay
         if pay and other and not target and not named(contract, known, "employer") - employers
-        and basis(text) and basis(contract)
+        and basis(text) and basis(paid)
         else None
     )
     # A limit belongs to one letter. Never attach it to an agency alone.
@@ -255,7 +268,7 @@ def analyze(query):
         url=permission.get("url") if permission else None,
         missingRL=not ids and not rl,
         monthly=basis(text),
-        contractMonthly=basis(contract) and (same_job or not target),
+        contractMonthly=basis(paid) and (same_job or not target),
     )
 
 
