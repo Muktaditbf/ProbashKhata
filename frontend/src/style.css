@@ -643,3 +643,18 @@ ul {
 li {
   margin: 8px 0;
 }
+
+.info {
+  background: #e9f5ed;
+  border-radius: 13px;
+  padding: 14px 18px;
+}
+article h2:focus,
+.intro h1:focus {
+  outline: none;
+}
+article label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

@@ -16,12 +16,20 @@ import {
   Printer,
   X,
   PencilLine,
+  Square,
   ArrowLeft,
   TriangleAlert,
 } from "lucide-react";
 import sample from "../../shared/sample.json";
 import Travel from "./Travel";
 import { findAmount, toDigits } from "./source";
+import {
+  canHear,
+  hear,
+  readableLines,
+  speakLines,
+  type HearFailure,
+} from "./voice";
 import "./style.css";
 
 type Row = [string, string, number];
@@ -43,12 +51,37 @@ type Report = {
   contractMonthly: boolean;
   missingRL: boolean;
 };
+/** Bengali text, English text, and "info" when nothing went wrong. */
+type Note = [string, string, "info"?];
 type Entry = { amount: number; receipt: boolean; title: string };
 type Summary = {
   months: number | null;
   balance: number;
   limit: number;
   left: number;
+};
+const hearing: Record<HearFailure, Note> = {
+  unsupported: [
+    "এখানে কণ্ঠে লেখা যাচ্ছে না। টাইপ করুন।",
+    "Voice input unavailable. Please type.",
+  ],
+  denied: [
+    "মাইক্রোফোনের অনুমতি নেই। ব্রাউজারের সেটিংস থেকে অনুমতি দিন অথবা টাইপ করুন।",
+    "Microphone is blocked. Allow it in browser settings, or type instead.",
+  ],
+  silent: [
+    "কিছু শোনা যায়নি। আবার চেষ্টা করুন অথবা টাইপ করুন।",
+    "Nothing was heard. Try again, or type instead.",
+  ],
+  "no-mic": [
+    "মাইক্রোফোন পাওয়া যায়নি। টাইপ করুন।",
+    "No microphone found. Please type.",
+  ],
+  offline: [
+    "কণ্ঠসেবায় সংযোগ হয়নি। ইন্টারনেট দেখুন অথবা টাইপ করুন।",
+    "The speech service could not be reached. Check internet, or type instead.",
+  ],
+  failed: ["কথা লেখা যায়নি। টাইপ করুন।", "Dictation did not work. Please type."],
 };
 type Screen = "home" | "offer" | "report" | "budget" | "evidence" | "help";
 async function api(path: string, data: object) {
@@ -70,7 +103,7 @@ function App() {
     [contract, setContract] = state(""),
     [r, result] = state<Report | null>(null);
   const [busy, setBusy] = state(false),
-    [err, error] = state(""),
+    [err, error] = state<Note | null>(null),
     [editing, edit] = state(false);
   const [payments, pay] = state<Entry[]>([]),
     [draft, write] = state(""),
@@ -86,7 +119,13 @@ function App() {
     extra: "0",
   });
   const [slip, setSlip] = state({ base: "", cut: "", additional: "" }),
-    [listening, setListening] = state(false);
+    [listening, setListening] = state(false),
+    [speaking, setSpeaking] = state(false);
+  const stopHearing = useRef(() => {}),
+    // Bumped when inputs change, so a late reply cannot describe old text.
+    version = useRef(0),
+    sums = useRef(0),
+    opened = useRef(false);
   const [date, setDate] = state(""),
     [amount, setAmount] = state(""),
     [rc, setRc] = state(false);
@@ -101,10 +140,10 @@ function App() {
   const home = screen === "home";
   const title = t("প্রবাসখাতা", "ProbashKhata");
   const demo = t("নমুনা তথ্য", "Sample data");
-  const invalid = t(
+  const invalid: Note = [
     "তথ্যগুলো পরীক্ষা করে আবার চেষ্টা করুন।",
     "Check the values and try again.",
-  );
+  ];
   const hint = t(
     "এটি পরীক্ষামূলক। কেবল কাল্পনিক বা পরিচয় মুছে দেওয়া নথি দিন।",
     "Pilot only. Use fictional or anonymised documents.",
@@ -113,12 +152,24 @@ function App() {
     document.documentElement.lang = en ? "en" : "bn";
     localStorage.lang = en ? "en" : "bn";
     document.title = title;
+    // Speech already running is in the previous language.
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+    stopHearing.current();
   }, [en]);
   useEffect(() => {
     const at = fixing.current;
     fixing.current = null;
     const box = at && document.querySelector<HTMLTextAreaElement>("#" + at.id);
-    if (!box) return;
+    if (!box) {
+      const heading = document.querySelector<HTMLElement>("#read h1, #read h2");
+      if (heading && opened.current) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+      opened.current = true;
+      return;
+    }
     box.focus();
     box.setSelectionRange(at.start, at.end);
     // Browsers do not reliably scroll to a selection, so measure a cut copy.
@@ -130,11 +181,14 @@ function App() {
   }, [screen]);
   function go(s: Screen) {
     window.speechSynthesis?.cancel();
+    setSpeaking(false);
+    stopHearing.current();
     setScreen(s);
-    error("");
+    error(null);
     window.scrollTo(0, 0);
   }
   function clearDerived() {
+    version.current++;
     result(null);
     setIncome("");
     summary(null);
@@ -163,11 +217,13 @@ function App() {
   }
   async function check(a = offer, b = contract) {
     if (!a.trim())
-      return error(t("আগে অফারের লেখা দিন।", "Enter an offer first."));
+      return error(["আগে অফারের লেখা দিন।", "Enter an offer first."]);
     setBusy(true);
-    error("");
+    error(null);
     try {
+      const now = version.current;
       const x: Report = await api("check", { offer: a, contract: b });
+      if (now !== version.current) return;
       result(x);
       setIncome(
         String(
@@ -179,12 +235,10 @@ function App() {
       confirm(false);
       go("report");
     } catch {
-      error(
-        t(
-          "যাচাই করা যায়নি। সার্ভার চালু আছে কি দেখুন।",
-          "Could not verify. Check the server.",
-        ),
-      );
+      error([
+        "যাচাই করা যায়নি। সার্ভার চালু আছে কি দেখুন।",
+        "Could not verify. Check the server.",
+      ]);
     } finally {
       setBusy(false);
     }
@@ -217,59 +271,56 @@ function App() {
     setBusy(true);
     try {
       if (file.size > 5242880) throw new Error("413");
+      const now = version.current;
       // Textareas count CRLF as one character, so offsets need plain newlines.
       const text = (await api("read", file)).text.replace(/\r\n?/g, "\n");
+      if (now !== version.current) return;
       clearDerived();
       if (second) {
         setContract(text);
         edit(true);
       } else setOffer(text);
-      error(t("নথি থেকে পাওয়া লেখা মিলিয়ে নিন।", "Review the extracted text."));
+      error([
+        "নথি থেকে পাওয়া লেখা মিলিয়ে নিন।",
+        "Review the extracted text.",
+        "info",
+      ]);
     } catch (e) {
-      error(
-        t(
-          "ফাইল পড়া যায়নি। ৫ এমবি ও ৫ পাতার মধ্যে রাখুন অথবা লিখুন।",
-          "Could not read. Use up to 5 MB and 5 pages, or type instead.",
-        ),
-      );
+      error([
+        "ফাইল পড়া যায়নি। ৫ এমবি ও ৫ পাতার মধ্যে রাখুন অথবা লিখুন।",
+        "Could not read. Use up to 5 MB and 5 pages, or type instead.",
+      ]);
     } finally {
       setBusy(false);
     }
   }
   function speak() {
-    if (!window.speechSynthesis)
-      return error(
-        t("এই ব্রাউজারে শোনার সুবিধা নেই।", "Speech unavailable here."),
-      );
-    const synth = window.speechSynthesis;
-    if (synth.speaking) {
-      synth.cancel();
-      return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      return setSpeaking(false);
     }
-    const txt = document.querySelector<HTMLElement>("#read")?.innerText || "";
-    const u = new SpeechSynthesisUtterance(txt.slice(0, 900));
-    u.lang = t("bn-BD", "en-US");
-    u.onerror = (e) => {
-      if (!["canceled", "interrupted"].includes(e.error))
-        error(
-          t(
-            "এই ডিভাইসে বাংলা কণ্ঠ পাওয়া যায়নি।",
-            "Speech failed on this device.",
-          ),
-        );
-    };
-    synth.speak(u);
+    const root = document.querySelector("#read");
+    if (!root) return;
+    error(null);
+    setSpeaking(true);
+    speakLines(readableLines(root, en), en, (failure) => {
+      setSpeaking(false);
+      if (failure === "unsupported")
+        error(["এই ব্রাউজারে শোনার সুবিধা নেই।", "Speech unavailable here."]);
+      else if (failure)
+        error([
+          "এই ডিভাইসে এই ভাষার কণ্ঠ পাওয়া যায়নি। লেখা পড়ে নিন।",
+          "No voice for this language on this device. Please read the text.",
+        ]);
+    });
   }
   function dictate() {
-    const W = window as any,
-      Speech = W.SpeechRecognition || W.webkitSpeechRecognition;
-    if (!Speech)
-      return error(
-        t(
-          "এখানে কণ্ঠে লেখা যাচ্ছে না। টাইপ করুন।",
-          "Voice input unavailable. Please type.",
-        ),
-      );
+    if (listening) return stopHearing.current();
+    if (!canHear())
+      return error([
+        "এখানে কণ্ঠে লেখা যাচ্ছে না। টাইপ করুন।",
+        "Voice input unavailable. Please type.",
+      ]);
     if (
       !window.confirm(
         t(
@@ -279,17 +330,25 @@ function App() {
       )
     )
       return;
-    const m = new Speech();
-    m.lang = t("bn-BD", "en-US");
-    m.onend = () => setListening(false);
-    m.onerror = () =>
-      error(t("কথা শুনতে পাইনি। টাইপ করুন।", "Could not hear you. Try typing."));
-    m.onresult = (e: any) => {
-      clearDerived();
-      setOffer((s) => (s + " " + e.results[0][0].transcript).trim());
-    };
-    m.start();
+    window.speechSynthesis?.cancel();
+    error(null);
     setListening(true);
+    stopHearing.current = hear(
+      en,
+      (text) => {
+        clearDerived();
+        setOffer((s) => (s + " " + text).trim());
+        error([
+          "যা শোনা গেছে তা নিচে লেখা হয়েছে। মিলিয়ে নিন।",
+          "Your words are written below. Please check them.",
+          "info",
+        ]);
+      },
+      (failure) => {
+        setListening(false);
+        if (failure) error(hearing[failure]);
+      },
+    );
   }
   function fileButton(second = false, main = false) {
     const id = second ? "contract-file" : "ad-file";
@@ -333,6 +392,7 @@ function App() {
             const v = toDigits(e.target.value);
             if (/^\d{0,10}(\.\d{0,4})?$/.test(v)) {
               onChange(v);
+              sums.current++;
               summary(null);
               write("");
             }
@@ -343,10 +403,12 @@ function App() {
   }
   async function recalc(w = income) {
     summary(null);
-    error("");
+    error(null);
     if (!w || Object.values(money).some((v) => !v)) return error(invalid);
     try {
-      summary(await api("budget", { ...money, wage: w }));
+      const now = ++sums.current;
+      const x = await api("budget", { ...money, wage: w });
+      if (now === sums.current) summary(x);
     } catch {
       error(invalid);
     }
@@ -614,8 +676,8 @@ function App() {
                 : t("শুরুতে ফিরুন", "Home")}
             </button>
             <button onClick={speak}>
-              <Volume2 />
-              {t("শুনুন", "Listen")}
+              {speaking ? <Square /> : <Volume2 />}
+              {speaking ? t("থামান", "Stop") : t("শুনুন", "Listen")}
             </button>
           </div>
         )}
@@ -624,7 +686,11 @@ function App() {
             {t("পড়ছি, একটু অপেক্ষা করুন…", "Reading, please wait…")}
           </p>
         )}
-        {err && <p role="alert">{err}</p>}
+        {err && (
+          <p role={err[2] ? "status" : "alert"} className={err[2] && "info"}>
+            {t(err[0], err[1])}
+          </p>
+        )}
         {home && (
           <>
             <section className="hero" id="read">
@@ -659,8 +725,8 @@ function App() {
                     {t("নমুনা দিয়ে দেখুন", "Try a sample")} <ArrowRight />
                   </button>
                   <button onClick={speak}>
-                    <Volume2 />
-                    {t("শুনুন", "Listen")}
+                    {speaking ? <Square /> : <Volume2 />}
+                    {speaking ? t("থামান", "Stop") : t("শুনুন", "Listen")}
                   </button>
                 </div>
               </div>
@@ -701,14 +767,10 @@ function App() {
                 <p>{hint}</p>
                 <div className="row">
                   {fileButton()}
-                  <button
-                    className="outline button"
-                    disabled={listening}
-                    onClick={dictate}
-                  >
-                    <Mic />
+                  <button className="outline button" onClick={dictate}>
+                    {listening ? <Square /> : <Mic />}
                     {listening
-                      ? t("শুনছি…", "Listening…")
+                      ? t("শুনছি… থামান", "Listening… stop")
                       : t("মুখে বলুন", "Dictate")}
                   </button>
                 </div>
@@ -716,6 +778,7 @@ function App() {
                   {t("বিজ্ঞাপন বা অফারের লেখা", "Advert or offer text")}
                   <textarea
                     id="offer-text"
+                    readOnly={busy}
                     value={offer}
                     maxLength={16000}
                     onChange={(e) => {
@@ -744,6 +807,7 @@ function App() {
                       {t("চুক্তির লেখা", "Contract text")}
                       <textarea
                         id="contract-text"
+                        readOnly={busy}
                         value={contract}
                         maxLength={16000}
                         onChange={(e) => {
@@ -1071,7 +1135,7 @@ function App() {
                       setDate("");
                       setRc(false);
                       write("");
-                      error("");
+                      error(null);
                     }}
                   >
                     + {t("যোগ করুন", "Add payment")}
