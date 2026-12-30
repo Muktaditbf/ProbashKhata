@@ -1,38 +1,98 @@
-from io import BytesIO
-from pathlib import Path
-from threading import Lock
-import shutil
-import subprocess
+from contextlib import asynccontextmanager
 import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from threading import BoundedSemaphore
+
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
-from PIL import Image, ImageOps
-from pypdf import PdfReader
+
+from .accounts import router, throttle
+from .database import Database, production
+from .documents import DocumentError
+from .reader import read_file
+from .receipts import receipt
 from .engine import Check, Budget, analyze, budget
+from .evidence import Confirmation, compare_basic, findings, payslip
+from .finance import FinancedBudget, project
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend" / "dist"
-app = FastAPI(docs_url=None, redoc_url=None)
-guard = Lock()
 LIMIT = 5 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = 16000000
+UPLOADS = BoundedSemaphore(2)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    origin = os.environ.get("PK_ORIGIN", "")
+    parts = urlsplit(origin)
+    if production() and (
+        parts.scheme != "https" or not parts.hostname or parts.username
+        or origin != f"https://{parts.netloc}"
+    ):
+        raise RuntimeError("Set PK_ORIGIN to the public HTTPS origin without trailing slash")
+    app.state.origin = origin
+    app.state.db = Database.configured()
+    await run_in_threadpool(app.state.db.verify_runtime if production() else app.state.db.migrate)
+    yield
+
+
+app = FastAPI(title="ProbashKhata", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # FastAPI's default validation errors can contain supplied account and document data.
+    return JSONResponse({"detail": "invalid_input"}, status_code=422)
 
 
 @app.middleware("http")
 async def secure(request: Request, call_next):
+    headers = request.headers
+    origin = request.app.state.origin
+    path = request.url.path
+    write = request.method in ("POST", "PUT", "DELETE", "PATCH")
+    if origin and headers.get("host") != urlsplit(origin).netloc:
+        return JSONResponse({"detail": "invalid_host"}, 400)
+    if write:
+        if headers.get("sec-fetch-site", "same-origin") != "same-origin" or (
+            origin and headers.get("origin", origin) != origin
+        ):
+            return JSONResponse({"detail": "invalid_origin"}, 403)
+        if path.startswith(("/api/auth/", "/api/cases")) and headers.get("x-pk") != "1":
+            return JSONResponse({"detail": "request_header_required"}, 403)
+        if path != "/api/read":
+            length = headers.get("content-length", "0" if request.method == "DELETE" else "")
+            if not length.isascii() or not length.isdigit() or len(length) > 10:
+                return JSONResponse({"detail": "length_required"}, 411)
+            if int(length) > 512 * 1024:
+                return JSONResponse({"detail": "limit"}, 413)
+            if int(length) and headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                return JSONResponse({"detail": "json_required"}, 415)
     response = await call_next(request)
-    response.headers.update(
-        {
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-            "X-Frame-Options": "DENY",
-            "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
-        }
-    )
+    response.headers.update({
+        "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    })
+    if production():
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
+
+
+@app.get("/healthz")
+def health(request: Request):
+    with request.app.state.db.transaction() as sql:
+        sql("SELECT 1 FROM accounts LIMIT 1")
+    return {"ok": True}
 
 
 @app.post("/api/check")
@@ -45,73 +105,58 @@ def calculate(data: Budget):
     return budget(data)
 
 
-def ocr(img):
-    binary = shutil.which("tesseract") or os.getenv("TESSERACT_CMD")
-    if not binary:
-        raise HTTPException(503, "ocr_unavailable")
-    file = BytesIO()
-    ImageOps.exif_transpose(img).convert("RGB").save(file, format="PNG")
-    args = [binary, "stdin", "stdout", "--psm", "6"]
-    data = ROOT / ".tessdata"
-    if all((data / f"{x}.traineddata").exists() for x in ["eng", "ben"]):
-        args.extend(["--tessdata-dir", str(data), "-l", "eng+ben"])
-    else:
-        args.extend(["-l", "eng"])
-    return (
-        subprocess.run(
-            args, input=file.getvalue(), capture_output=True, timeout=18, check=True
-        )
-        .stdout.decode("utf-8")
-        .strip()
-    )
+@app.post("/api/budget/schedule")
+def calculate_schedule(data: FinancedBudget):
+    return project(data)
+
+
+class DocumentText(BaseModel):
+    pages: list[str] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def check_pages(self):
+        if not 0 < sum(map(len, self.pages)) <= 16000:
+            raise ValueError("invalid_pages")
+        return self
+
+
+class SlipRequest(DocumentText):
+    check: Confirmation | None = None
+
+
+@app.post("/api/receipt")
+def review_receipt(data: DocumentText):
+    return receipt(data.pages)
+
+
+@app.post("/api/payslip")
+def review_slip(data: SlipRequest):
+    slip = payslip(data.pages)
+    return {**slip, "comparison": compare_basic(slip, data.check) if data.check else None}
 
 
 def extract(raw):
-    if not guard.acquire(blocking=False):
-        raise HTTPException(429, "busy")
     try:
-        if raw.startswith(b"%PDF"):
-            reader = PdfReader(BytesIO(raw))
-            if reader.is_encrypted or len(reader.pages) > 5:
-                raise HTTPException(422, "short_pdf_required")
-            items = []
-            for i, page in enumerate(reader.pages):
-                text = page.extract_text() or ""
-                if not text.strip():
-                    import pypdfium2 as pdfium
-
-                    with pdfium.PdfDocument(raw) as doc:
-                        pg = doc[i]
-                        w, h = pg.get_size()
-                        if not 0 < max(w, h) < 10000:
-                            raise ValueError()
-                        text = ocr(pg.render(scale=min(2, 1800 / max(w, h))).to_pil())
-                items.append(text.strip())
-            result = "\n\n".join(items)
-        else:
-            with Image.open(BytesIO(raw), formats=("JPEG", "PNG")) as img:
-                if img.width * img.height > 16000000:
-                    raise ValueError()
-                result = ocr(img)
-        if not result.strip() or len(result) > 16000:
-            raise HTTPException(422, "review_text")
-        return {"text": result}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(422, "unreadable")
-    finally:
-        guard.release()
+        pages, quality = read_file(raw)
+        return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages), "quality": quality}
+    except DocumentError as error:
+        raise HTTPException(error.status, error.detail) from error
 
 
 @app.post("/api/read")
 async def read(request: Request):
-    buf = bytearray()
-    async for chunk in request.stream():
-        if len(buf) + len(chunk) > LIMIT:
-            raise HTTPException(413, "limit")
-        buf.extend(chunk)
-    return await run_in_threadpool(extract, bytes(buf))
+    if not UPLOADS.acquire(blocking=False):
+        raise HTTPException(429, "busy")
+    try:
+        await run_in_threadpool(throttle, request.app.state.db, request, "upload", 12)
+        buf = bytearray()
+        async for chunk in request.stream():
+            if len(buf) + len(chunk) > LIMIT:
+                raise HTTPException(413, "limit")
+            buf.extend(chunk)
+        return await run_in_threadpool(extract, bytes(buf))
+    finally:
+        UPLOADS.release()
 
 
 @app.get("/docs")

@@ -1,9 +1,14 @@
 """Compare source-bound claims. No remote lookup and no inferred fraud score."""
 
 import re
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from math import ceil
+from unicodedata import normalize
 from pydantic import BaseModel, Field
+
+from .registry import DIRECTORY, CHECKED, SOURCE
+from .evidence import TERMS, findings, compare_terms
 
 PDF = (
     "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/"
@@ -15,31 +20,40 @@ ROWS = {
         ("Factory A", "Plastic Technician", 300),
         ("Builder B", "Construction Technician", 345),
     ],
-    "RL2062": [
+    "301": [
+        ("Branch of Nhat Nam Mechanical Company Limited", "Mechanical Engineering Technician", 532),
+        ("Viet Xo Ha Noi Steel Joint Stock Company", "Building Materials Production Technician", 304),
+        ("Thine Phat Wood Production Service Company Ltd", "Wooden Furniture Production Technician", 345),
+    ],
+    "348": [
         (
             "Atlantis Plastic Joint Stock Company",
             "Plastic Product Production Technician",
             300,
         ),
         ("ACT Construction Company Limited", "Construction Technician", 345),
+        ("CQS Precision Die Casting INC", "Mechanical Machine Technician", 304),
+        ("GL Lang Vet Company Limited", "Wood Production Technician", 304),
     ],
 }
-BN = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
-PAIRS = {
-    "food": (
-        r"free food|food (?:is )?free|খাবার ফ্রি",
-        r"food at employee.s expense|খাবার নিজের",
-    ),
-    "overtime": (r"overtime subject to availability|ওভারটাইম অনিশ্চিত", None),
-    "housing": (r"accommodation provided", None),
-    "passport": (r"retain (?:your )?passport|passport held by", None),
-    "deductions": (r"subject to deductions", None),
-    "pay_now": (
-        r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)|(?:pay|send).{0,45}?today",
-        None,
-    ),
-    "receipt": (r"রসিদ পরে|রশিদ পরে|receipt later", None),
+PERMISSIONS = {
+    "301": ("06", PDF.rsplit("/", 1)[0] + "/924f5117-577e-4276-b186-da8ef45fa1b5.pdf", [1]),
+    "348": ("29", PDF, [1, 2]),
 }
+BN = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+WARNINGS = {
+    "passport": r"retain (?:your )?passport|passport held by",
+    "deductions": r"subject to deductions",
+    "return_ticket": r"return ticket at (?:employee|worker)['’]s expense|ফেরার টিকিট নিজের খরচে",
+    "medical": r"medical expenses paid by (?:the )?(?:employee|worker)|চিকিৎসা নিজের খরচে",
+    "probation": r"probation(?:ary)? period|পরীক্ষাকাল|فترة التجربة",
+    "termination": r"termination without notice|বিনা নোটিশে বরখাস্ত|إنهاء دون إشعار",
+    "receipt": r"রসিদ পরে|রশিদ পরে|receipt later",
+}
+PRESSURE = (
+    r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)"
+    r"|(?:pay|send).{0,45}?today"
+)
 
 
 class Check(BaseModel):
@@ -48,21 +62,28 @@ class Check(BaseModel):
 
 
 def clean(s):
-    return re.sub(r"\s+", " ", s.translate(BN).replace(",", "").lower()).strip()
+    return re.sub(r"\s+", " ", normalize("NFC", s).translate(BN).replace(",", "").lower()).strip()
 
 
 def contains(text, name):
-    return bool(re.search(r"(?<!\w)" + re.escape(name.lower()) + r"(?!\w)", text))
+    return bool(re.search(r"(?<!\w)" + re.escape(normalize("NFC", name.lower())) + r"(?!\w)", text))
 
 
 def salary(s):
+    # Separate dates before looking for a numeric range next to a currency.
+    s = re.sub(
+        r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?!\d)",
+        " DATE ", s,
+    )
+    # These are benefit or work-time labels, not the rate of pay.
+    s = re.sub(r"\bannual leave\b|\bhours? per day\b|দৈনিক (?=\d+ ঘণ্টা)|সাপ্তাহিক (?=\d+ ঘণ্টা)", " ", s)
     hits = re.findall(
         r"(?<![a-z])(?:usd|\$)\s*([0-9]+(?:\.[0-9]+)?)|(\d+(?:\.\d+)?)\s*(?:usd\b|ডলার)",
         s,
     )
     values = {float(a or b) for a, b in hits}
     if len(values) != 1 or re.search(
-        r"(?:usd|\$)\s*\d+\s*[-–]\s*\d|\d\s*[-–]\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
+        r"(?:usd|\$)\s*\d+\s*(?:[-–—]|to|থেকে)\s*\d|\d\s*(?:[-–—]|to|থেকে)\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
         s,
     ):
         return None
@@ -71,54 +92,84 @@ def salary(s):
 
 
 def basis(s):
-    return bool(re.search("basic|মূল বেতন", s) and re.search(r"month|মাস", s))
+    return bool(re.search(r"\bbasic\b|মূল বেতন", s) and re.search(
+        r"\bmonthly\b|(?:/|per |a ) *month\b|মাসিক|প্রতি মাস|/মাস", s
+    ))
+
+
+def agency_status(rl, offer, today):
+    if rl == "RLDEMO":
+        if not contains(clean(offer), "demo-01"):
+            return "unknown"
+        name = "Agency Demo"
+    elif rl in DIRECTORY:
+        name, state, expiry = DIRECTORY[rl]
+        if state != "Active":
+            return state.lower().replace(" ", "_")
+        if today > expiry:
+            return "expired"
+    else:
+        return "unknown"
+    names = re.findall(
+        r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
+        offer, re.I,
+    )
+    if any(" ".join(item.split()).casefold() != name.casefold() for item in names):
+        return "conflict"
+    return "listed"
+
+
+def pressure_quote(text):
+    # A warning in one sentence cannot cancel a demand in another.
+    for part in re.split(r"[.!?;।\n]+", text):
+        if re.search(
+            r"\b(?:do not|don't|don’t|never)\s+(?:pay|send)\b|no payment|"
+            r"(?:পাঠাবেন|দেবেন|দিন|করবেন|দিতে হবে|পাঠাতে হবে)\s+না",
+            part, re.I,
+        ):
+            continue
+        if match := re.search(PRESSURE, part, re.I):
+            return match.group()
 
 
 def analyze(query):
     text, contract = map(clean, (query.offer, query.contract))
-    ids = set(re.findall(r"\brl[\s-]*(demo|\d+)\b", text))
+    ids = set(re.findall(r"(?<!\w)(?:rl|আরএল)[\s:-]*(demo|\d+)\b", text))
     rl = "RL" + ids.pop().upper() if len(ids) == 1 else ""
     demo = rl == "RLDEMO"
-    licensed = rl in ROWS
-    context = (
-        ("demo-01" in text)
-        if demo
-        else (
-            re.search(r"(?<!\d)348(?!\d)", text)
-            and re.search(
-                r"29[./ -]12[./ -]2026|2026-12-29|২৯ ডিসেম্বর".translate(BN), text
-            )
-        )
-    )
-    rows = ROWS.get(rl, [])
-    employers = [r for r in rows if contains(text, r[0])]
-    positions = [r for r in rows if contains(text, r[1])]
+    today = datetime.now(timezone(timedelta(hours=6))).date()
+    agency = agency_status(rl, query.offer, today)
+    licensed = agency == "listed"
+    # The same agency can have many permissions. Resolve one memo before looking at pay.
+    memos = set(re.findall(r"(?<!\d)048\.31\.0016\.26\.(\d+)(?!\d)", text))
+    memo = next(iter(memos)) if len(memos) == 1 and rl == "RL2062" else None
+    day, url, pages = PERMISSIONS.get(memo, (None, None, []))
+    context = bool(demo and contains(text, "demo-01") and not memos)
+    if day and not contains(text, "demo-01"):
+        context = bool(re.search(
+            rf"(?<!\d)(?:{day}[./ -]12[./ -]2026|2026-12-{day}|{day} ডিসেম্বর 2026)(?!\d)",
+            text,
+        ))
+    rows = ROWS.get("RLDEMO" if demo else memo, [])
+    candidates = ROWS["RLDEMO"] if demo else [row for key in PERMISSIONS for row in ROWS[key]]
+    employers = [r for r in candidates if contains(text, r[0])]
+    positions = [r for r in candidates if contains(text, r[1])]
     # Salary is deliberately excluded from the identity join.
-    unique = len(employers) == len(positions) == 1 and employers == positions
+    unique = len(employers) == len(positions) == 1 and employers == positions and employers[0] in rows
     target = (
         employers[0]
-        if unique and context and re.search("vietnam|ভিয়েতনাম", text)
+        if unique and context and (contains(text, "vietnam") or contains(text, "ভিয়েতনাম"))
         else None
     )
     pay = salary(text)
-    if (
-        not demo
-        and rl == "RL2062"
-        and target
-        and not ("348" in text and "0016" in text and "048" in text)
-    ):
-        target = None
     different_job = any(
         (contains(contract, r[0]) or contains(contract, r[1])) and r != target
-        for r in rows
+        for r in candidates
     )
     other = salary(contract) if not different_job else None
     comparable = bool(target and pay and demo and basis(text))
-    cross = (
-        next((r for r in rows if r != target and r[2] == pay), None)
-        if target and pay
-        else None
-    )
+    alternatives = [r for r in rows if target and r != target and r[2] == pay and target[2] != pay]
+    cross = alternatives[0] if len(alternatives) == 1 else None
     difference = pay - target[2] if comparable else None
     status = "unverified"
     if comparable:
@@ -126,28 +177,47 @@ def analyze(query):
     elif not re.search(r"usd|ডলার|\$|\d+\s*(?:sar|রিয়াল|টাকা|bdt)", text):
         status = "missing"
     clauses = []
-    for key, (yes, no) in PAIRS.items():
-        for label, s in [("offer", query.offer), ("contract", query.contract)]:
-            for pattern, kind in ((yes, key), (no, "paid_food")):
-                if kind == "pay_now" and re.search(
-                    r"do not pay|no payment|পাঠাবেন না|দিতে হবে না", s, re.I
-                ):
-                    continue
-                if pattern and (m := re.search(pattern, s, re.I)):
-                    clauses.append(dict(source=label, kind=kind, quote=m.group()))
+    evidence = {}
+    for label, raw in [("offer", query.offer), ("contract", query.contract)]:
+        # Keep the existing response shape and bilingual vocabulary.
+        evidence[label] = findings([raw])
+        for row in evidence[label]:
+            if row["kind"] in TERMS:
+                clauses.append(dict(source=label, kind=row["kind"], quote=row["quote"]))
+        for kind, pattern in WARNINGS.items():
+            if match := re.search(pattern, raw, re.I):
+                clauses.append(dict(source=label, kind=kind, quote=match.group()))
+        if quote := pressure_quote(raw):
+            clauses.append(dict(source=label, kind="pay_now", quote=quote))
     same_job = bool(
-        target and contains(contract, target[0]) and contains(contract, target[1])
+        target and not different_job and contains(contract, target[0]) and contains(contract, target[1])
     )
     change = (
         other - pay
         if pay and other and same_job and basis(text) and basis(contract)
         else None
     )
+    terms, counts = compare_terms(evidence["offer"], evidence["contract"], same_job)
+    # Permission clause ঝ, pages 1–2. Never attach this to an agency alone.
+    fee = None
+    if target and rl == "RL2062" and licensed:
+        fee = dict(limit=167000, currency="BDT", methods=["cheque", "bank_draft", "pay_order"],
+                   after=["visa", "flight"], pages=pages, clause="ঝ")
     return dict(
+        fee=fee,
+        terms=terms,
+        counts=counts,
+        alternatives=alternatives,
         rl=rl,
         sample=demo,
         license=licensed,
-        company=("Agency Demo" if demo else "SUNDARBAN OVERSEAS" if licensed else None),
+        agencyStatus=agency,
+        company=("Agency Demo" if demo else DIRECTORY[rl][0]) if licensed else None,
+        directory=None if demo else dict(
+            checked=CHECKED.isoformat(), url=SOURCE,
+            validity=DIRECTORY[rl][2].isoformat() if rl in DIRECTORY else None,
+            stale=(today - CHECKED).days > 30,
+        ),
         status=status,
         pay=pay,
         reference=target,
@@ -156,7 +226,7 @@ def analyze(query):
         contractPay=other,
         change=change,
         clauses=clauses,
-        url=PDF if rl == "RL2062" else None,
+        url=url if context else None,
         missingRL=not ids and not rl,
         monthly=basis(text),
         contractMonthly=basis(contract) and same_job,
@@ -173,11 +243,21 @@ class Budget(BaseModel):
     extra: Decimal = Field(default=Decimal("0"), ge=0, le=10**7)
 
 
+def monthly_surplus(b: Budget) -> Decimal:
+    return (b.wage + b.extra) * b.rate - b.living - b.family
+
+
+def recovery_months(cost: Decimal, left: Decimal) -> int | None:
+    if not cost:
+        return 0
+    return ceil(cost / left) if left > 0 else None
+
+
 def budget(b):
-    left = (b.wage + b.extra) * b.rate - b.living - b.family
+    left = monthly_surplus(b)
     return dict(
         left=float(left),
-        months=0 if not b.cost else ceil(b.cost / left) if left > 0 else None,
+        months=recovery_months(b.cost, left),
         balance=float(left * b.months - b.cost),
         limit=float(max(0, left * b.months)),
     )

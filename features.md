@@ -1,23 +1,25 @@
-# Required scope and evidence
+# Production branch coverage
 
-All fifteen goals remain. Read PROJECT_CONTEXT.md for intended behavior. This is the baseline status, not a certification. Branch logs supersede older notes when supported by checks.
+The tests exercise supported paths with synthetic data. These results do not certify public deployment. Check docs/production.md before operating the service.
 
-| ID | Outcome to test | Baseline and next gap |
+| ID | Working behavior | Remaining limits |
 |---|---|---|
-| F01 | Upload PNG/JPEG or ≤5-page PDF, correct OCR and recheck | Local OCR and text preview. Needs structured confidence and more language samples |
-| F02 | Match exact government job row with date and memo | Two source rows, no live updates or automatic refresh |
-| F03 | Check RL independently of payment authority | One dated agency and fictional sample. Add name and expiry cross-check |
-| F04 | Detect request to send funds now or delay receipt | Limited phrase rules. Improve negations, missing employer and mixed scripts |
-| F05 | Compare A $345 with A $300 and B $345 | Deterministic sample plus published reference amounts. Never mix origins |
-| F06 | Source clause and Bengali meaning | Small bilingual glossary only. Open-ended Arabic and model translation remain |
-| F07 | Compare like-for-like offer and contract | Basic monthly USD and clause excerpts. Hours and duration remain |
-| F08 | Detect conditional overtime and confusing deductions | Rules only. Extend missing clauses and exceptions |
-| F09 | Show source, mismatch, uncertainty and action | Inline report. Needs page-level OCR anchors and complete status counts |
-| F10 | Compare same-month basic and deductions | Confirmed manual amounts only. No payslip OCR |
-| F11 | Estimate months and surplus | Fixed conversion, interest-free. Add loan schedule |
-| F12 | Change salary assumptions and optional extra | Sample salary switch, manual extras. No guaranteed overtime |
-| F13 | Log paid with/without receipt, flag duplicate | Session ledger. No image storage or OCR of receipts |
-| F14 | Review editable complaint and print to PDF | Local browser draft only. No automatic submission or certified evidence |
-| F15 | Dictate and listen in selected language | Browser dependent. No offline guarantee or structured spoken amounts |
+| F01 | PNG, JPEG or up to five PDF pages, editable text, low-scoring OCR words by page | English and Bengali OCR. Confidence is a Tesseract recognition signal. It cannot establish authenticity. |
+| F02 | Seven exact job tuples in two December 2026 Vietnam permissions with memo, date, country, employer and role checks | This is a curated subset of Ministry permissions. |
+| F03 | 2,862 RAIMS entries in the 2026-12-31 snapshot. Shows conflicts, status and validity separately from payment guidance | Checked offline, with an operator refresh command. Unlabeled agency names are not matched. |
+| F04 | Conditional payment warnings, missing evidence and source-specific fee terms on an exact row | Limited negation rules. No representative or account ownership lookup. |
+| F05 | Distinguishes employer and role from salary. Reports multiple alternative rows without selecting one | Only the synthetic permission has comparable monthly basic pay. |
+| F06 | Original quotes and Bengali and English explanations of selected English, Arabic and Bengali clauses | No general translation. Arabic input requires text. |
+| F07 | Compares same-job monthly USD, daily or weekly hours, duration, meals, housing, leave and overtime | Only recognized phrases with comparable units. |
+| F08 | Flags deductions, passport retention, uncertain overtime, return ticket, medical expenses, termination and probation language | Rule coverage is partial. No legal determination. |
+| F09 | Source links, OCR page references and four counted outcomes for six term groups | Edited or reopened text loses page anchors. Counts are term groups only. |
+| F10 | Preview labeled payslip figures and require confirmation before importing a comparable full month | UI imports USD. Unknown layouts require manual review. |
+| F11 | Costs, fixed conversion, living and family spending, complete repayment schedule and post-contract debt | User supplies amounts. No guessed loan rates or taxes. |
+| F12 | Offer and contract scenarios, optional extra earnings, recovery, budget limit and monthly cash flow | Projections assume fixed income, expenses and exchange rate. |
+| F13 | Read labeled BDT receipts, confirm before adding, flag duplicates, track receipt gaps and remaining budget | No storage of raw receipt images or bank integration. |
+| F14 | Select evidence and payments, edit, review and print a complaint draft | Printing is local. The app never files a complaint. |
+| F15 | Dictation, speech and confirmation for simple standalone lakh/thousand amounts | Requires browser support. Compound amounts must be entered manually. |
 
-Acceptance examples: one changed amount changes F05, one missing role gives unknown, a valid RL alone never grants permission, 345 → 300 means 24 → 32 months under sample assumptions. Do not label planned scope complete.
+## Account and deployment checks
+
+Run the tests in docs/production.md. The production workflow additionally checks a disposable PostgreSQL database, role privileges, backup restoration and Chromium. Confirm an actual successful run before rollout. All credentials and cases used for testing must be synthetic.

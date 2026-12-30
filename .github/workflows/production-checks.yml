@@ -1,0 +1,59 @@
+name: Production checks
+on: [workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: pk_test
+          POSTGRES_PASSWORD: isolated_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pk_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr-eng tesseract-ocr-ben
+          python -m pip install -r backend/requirements-postgres.txt
+          python -m pip check
+          npm --prefix frontend ci
+          npm --prefix frontend test
+          npm --prefix frontend run build
+      - name: SQLite, documents, snapshot and API contract
+        run: python -m unittest discover -s backend/tests -v
+      - name: PostgreSQL transactions, isolation, revocation and concurrent edits
+        env:
+          PK_TEST_POSTGRES_URL: postgresql://postgres:isolated_ci_only@127.0.0.1:5432/pk_test
+        run: python -m unittest backend.tests.test_api -v
+      - name: Browser checks with disposable data
+        run: |
+          python -m venv "$RUNNER_TEMP/browser"
+          browser="$RUNNER_TEMP/browser/bin/python"
+          "$browser" -m pip install playwright
+          "$browser" -m playwright install --with-deps chromium
+          export PK_SQLITE="$RUNNER_TEMP/ui.sqlite3" PK_OCR_LANGS=eng+ben
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/healthz
+          "$browser" scripts/smoke.py
+          "$browser" frontend/tests/ui_check.py
+          "$browser" frontend/tests/accounts.py
+      - name: Build containers and test migration, restricted role and database restore
+        run: bash scripts/check-stack.sh
