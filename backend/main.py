@@ -7,6 +7,7 @@ from threading import BoundedSemaphore
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
@@ -95,7 +96,9 @@ async def secure(request: Request, call_next):
     response.headers.update({
         "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "no-store",
+        # Built files carry a content hash in their name, so they never go stale.
+        "Cache-Control": "public, max-age=31536000, immutable"
+        if request.url.path.startswith("/assets/") and response.status_code in (200, 206, 304) else "no-store",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -181,4 +184,5 @@ def documentation():
     return FileResponse(ROOT / "docs" / "index.html")
 
 
-app.mount("/", StaticFiles(directory=str(WEB), html=True, check_dir=False), name="web")
+# Only public files are compressed. Private replies stay as they are.
+app.mount("/", GZipMiddleware(StaticFiles(directory=str(WEB), html=True, check_dir=False), 1000), name="web")

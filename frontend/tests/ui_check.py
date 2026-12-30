@@ -20,7 +20,11 @@ def language(p, en):
 
 
 def fits(p):
-    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), "overflow"
+    # The answer pane scrolls on its own, so it is measured as well as the page.
+    assert p.evaluate(
+        "[document.documentElement,document.querySelector('main')]"
+        ".every(e=>e.scrollWidth<=e.clientWidth+1)"
+    ), "overflow"
 
 
 def sample(p):
@@ -31,9 +35,8 @@ def sample(p):
 def submit(p, text):
     """Replace the offer from the report or home screen and check it."""
     p.goto(URL)
-    p.locator(".hero .outline").click()
     p.locator("#offer-text").fill(text)
-    p.locator(".space .primary").click()
+    p.locator(".box .primary").click()
     p.locator("article .between").wait_for()
 
 
@@ -58,7 +61,7 @@ def u1_source(p):
             p.get_by_text("Back to results").click()
     p.locator("#offer-text").focus()
     p.locator("#offer-text").fill(p.locator("#offer-text").input_value().replace("345", "300"))
-    p.locator(".space .primary").click()
+    p.locator(".box .primary").click()
     p.get_by_text("Salary matches").wait_for()
     assert p.locator(".warn").count() == 0
 
@@ -108,8 +111,7 @@ window.SpeechRecognition=function(){window.session=this;this.start=()=>{};this.a
 
 def u2_messages(p):
     """A message on screen follows the language switch, and input survives it."""
-    p.locator(".hero .outline").click()
-    p.locator(".space .primary").click()
+    p.locator(".box .primary").click()
     alert = p.locator("[role=alert]")
     assert "আগে" in alert.inner_text()
     language(p, True)
@@ -145,10 +147,11 @@ def u2_listen(p):
     p.add_init_script(SPEECH)
     p.goto(URL)
     sample(p)
-    listen = p.locator(".top button").nth(1)
+    listen = p.locator(".listen")
     listen.click()
     lines = p.evaluate("spoken.map(u=>[u.text,u.lang])")
-    assert lines[0][0] == "বেতনে অমিল" and lines[0][1] == "bn-BD", lines[0]
+    assert lines[0] == ["এখন টাকা দেবেন না", "bn-BD"], lines[0]
+    assert lines[1][0].startswith("বেতনে অমিল"), lines[1]
     assert any("Overtime subject to availability" in x for x, _ in lines), lines
     assert any("৩৪৫ ডলার" in x for x, _ in lines) and not any("$" in x for x, _ in lines)
     assert "থামান" in listen.inner_text()
@@ -157,7 +160,7 @@ def u2_listen(p):
     assert p.evaluate("cancelled") > before and "শুনুন" in listen.inner_text()
     p.evaluate("voiceList=[{lang:'en-US'}]")
     listen.click()
-    p.locator("[role=alert]").wait_for()
+    p.locator("[role=alert]").get_by_text("কণ্ঠ পাওয়া যায়নি").wait_for()
     assert "শুনুন" in listen.inner_text()
 
 
@@ -167,8 +170,7 @@ def u2_dictate(p):
     p.on("dialog", lambda d: d.accept())
     p.goto(URL)
     language(p, True)
-    p.locator(".hero .outline").click()
-    mic = p.locator("article .row .button").nth(1)
+    mic = p.locator(".mic")
     for code, advice in (
         ("not-allowed", "blocked"),
         ("no-speech", "Nothing was heard"),
@@ -183,7 +185,7 @@ def u2_dictate(p):
     mic.click()
     p.evaluate(say, "five lakh")
     p.evaluate("session.onend()")
-    p.locator("main [role=status]").wait_for()
+    p.locator(".toast[role=status]").wait_for()
     assert p.locator("#offer-text").input_value() == "five lakh"
     mic.click()
     mic.click()
@@ -340,9 +342,66 @@ def u4_contract_gap(p):
     submit(p, "ABC Company Dubai Driver Basic USD 400/month")
     p.locator(".space button").nth(1).click()
     p.locator("#contract-text").fill("ABC Company Dubai Driver Basic USD 300/month")
-    p.locator(".space .primary").click()
+    p.locator(".box .primary").click()
     p.locator("article strong").first.wait_for()
     assert "pays $100 less" in p.locator("article strong").first.inner_text()
+    fits(p)
+
+
+def u5_verdict(p):
+    """The first words say whether to pay, and stay in view while reading on."""
+    language(p, True)
+    sample(p)
+    head = p.locator("#read h2")
+    assert head.inner_text() == "Don't pay yet"
+    p.locator("[role=alert]").get_by_role("button", name="What do I say?").click()
+    assert p.locator(".ask input").count() == 3
+    p.locator("main").evaluate("e=>e.scrollTo(0,e.scrollHeight)")
+    p.wait_for_timeout(500)
+    assert head.is_visible() and head.evaluate(
+        "e=>e.getBoundingClientRect().top>=document.querySelector('main').getBoundingClientRect().top-40"
+    )
+    fits(p)
+
+
+def u5_fix_pay(p):
+    """Correcting a misread amount changes only those digits and the verdict."""
+    language(p, True)
+    sample(p)
+    p.locator("#fix").fill("300")
+    p.locator("h2.settled").wait_for()
+    assert "Salary matches" in p.locator("#read h2").inner_text()
+    p.get_by_label("Add 5 dollars").click()
+    p.locator("#read h2:not(.settled)").wait_for()
+    assert "$5 more" in p.locator("section.bleed").inner_text()
+    p.get_by_role("button", name="Edit", exact=True).click()
+    text = p.locator("#offer-text").input_value()
+    assert "Basic USD 305/month | Free food" in text and "345" not in text, text
+
+
+def u5_live(p):
+    """Typing shows hints, the cost follows each change, and a slip can be marked."""
+    language(p, True)
+    p.locator("#offer-text").fill("Driver USD 400 pay today")
+    assert "$400" in p.locator(".seen").inner_text()
+    assert "warning sign" in p.locator("[role=alert]").inner_text()
+    p.locator("nav button").nth(1).click()
+    assert p.locator(".summary").count() == 0  # nothing invented before the worker's own figures
+    for i, value in enumerate(("480000", "15000", "6000")):
+        p.locator(".knob .field input").nth(i).fill(value)
+    p.locator(".grid input").first.fill("300")
+    p.get_by_text("32 months to break even").wait_for()
+    p.locator(".grid input").first.fill("345")
+    p.get_by_text("24 months to break even").wait_for()
+    p.get_by_text("now covered within the contract").wait_for()
+    p.locator("nav button").nth(2).click()
+    p.locator(".grid input").nth(0).fill("Medical")
+    p.locator(".grid input").nth(1).fill("10000")
+    p.get_by_text("Add payment").click()
+    assert "without a receipt" in p.locator("article").inner_text()
+    p.locator(".slip").click()
+    p.get_by_text("Every payment has a receipt").wait_for()
+    assert p.locator(".receipt").get_attribute("aria-pressed") == "true"
     fits(p)
 
 

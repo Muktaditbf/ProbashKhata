@@ -90,8 +90,6 @@ export default function Cases({
     snapshot.loan ||
     Object.values(snapshot.slip).some(Boolean) ||
     snapshot.money.cost ||
-    snapshot.money.rate ||
-    snapshot.money.months ||
     snapshot.money.living ||
     snapshot.money.family
   );
@@ -192,7 +190,7 @@ export default function Cases({
     <>
       <button className="case-trigger" onClick={open} disabled={disabled}>
         <FolderOpen />
-        {t("আমার কেস", "My cases")}
+        {t("সেভ করা", "Saved")}
       </button>
       <dialog
         ref={dialog}
@@ -204,7 +202,7 @@ export default function Cases({
         }}
       >
         <div className="between">
-          <h2 id="case-heading">{t("আমার কেস", "My cases")}</h2>
+          <h2 id="case-heading">{t("সেভ করা", "Saved")}</h2>
           <button
             aria-label={t("বন্ধ করুন", "Close")}
             disabled={busy}

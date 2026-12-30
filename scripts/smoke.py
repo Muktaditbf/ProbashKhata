@@ -19,27 +19,30 @@ with sync_playwright() as pw:
         p.get_by_text(text, exact=False).first.wait_for()
 
     def fits():
-        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        assert p.evaluate(
+            "[document.documentElement,document.querySelector('main')]"
+            ".every(e=>e.scrollWidth<=e.clientWidth+1)"
+        )
 
     for width in [360, 390, 768, 1280]:
         p.set_viewport_size({"width": width, "height": 840})
         fits()
-        click("English")
+        click("EN")
         fits()
         click("বাংলা")
     p.set_viewport_size({"width": 390, "height": 830})
-    click("নমুনা দিয়ে দেখুন")
+    click("বেতন বাড়িয়ে লেখা")
     see("বেতনে অমিল")
-    click("English")
+    click("EN")
     see("Salary mismatch")
     see("Builder B")
     fits()
-    click("Plan your budget")
+    click("Cost")
     click("Calculate")
     see("32 months")
     see("1,20,000")
     click("Offer $345")
-    see("24 months")
+    see("24 months to")
     fits()
     click("Back to results")
     click("Edit")
@@ -48,7 +51,7 @@ with sync_playwright() as pw:
     )
     click("Check offer")
     see("Salary matches")
-    click("My records")
+    click("Records")
     p.locator(".grid input").nth(0).fill("Medical")
     p.locator(".grid input").nth(1).fill("10000")
     p.get_by_text("Add payment").click()
