@@ -4,6 +4,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from math import ceil
+from unicodedata import normalize
 from pydantic import BaseModel, Field
 
 from .evidence import TERMS, findings
@@ -45,11 +46,11 @@ class Check(BaseModel):
 
 
 def clean(s):
-    return re.sub(r"\s+", " ", s.translate(BN).replace(",", "").lower()).strip()
+    return re.sub(r"\s+", " ", normalize("NFC", s).translate(BN).replace(",", "").lower()).strip()
 
 
 def contains(text, name):
-    return bool(re.search(r"(?<!\w)" + re.escape(name.lower()) + r"(?!\w)", text))
+    return bool(re.search(r"(?<!\w)" + re.escape(normalize("NFC", name.lower())) + r"(?!\w)", text))
 
 
 def salary(s):
@@ -112,7 +113,8 @@ def analyze(query):
     rl = "RL" + ids.pop().upper() if len(ids) == 1 else ""
     demo = rl == "RLDEMO"
     today = datetime.now(timezone(timedelta(hours=6))).date()
-    licensed = agency_status(rl, query.offer, today) == "listed"
+    agency = agency_status(rl, query.offer, today)
+    licensed = agency == "listed"
     context = (
         contains(text, "demo-01") if demo else
         contains(text, "048.31.0016.26.348")
@@ -172,6 +174,7 @@ def analyze(query):
         rl=rl,
         sample=demo,
         license=licensed,
+        agencyStatus=agency,
         company=AGENCIES.get(rl) if licensed else None,
         status=status,
         pay=pay,

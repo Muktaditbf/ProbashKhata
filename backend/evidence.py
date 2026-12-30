@@ -3,6 +3,7 @@
 from decimal import Decimal
 import re
 from typing import Literal
+from unicodedata import normalize
 
 from pydantic import BaseModel, Field, StrictBool
 
@@ -35,13 +36,13 @@ def findings(pages):
             quote = part.strip()
             if not quote:
                 continue
-            normalized = " ".join(quote.split()).casefold()
+            normalized = normalize("NFC", " ".join(quote.split()).casefold())
             for kind, pattern in TERMS.items():
-                if re.fullmatch(pattern, normalized):
+                if re.fullmatch(normalize("NFC", pattern), normalized):
                     rows.append(dict(page=page, quote=quote, kind=kind))
             for kind, (maximum, *patterns) in PERIODS.items():
                 for pattern in patterns:
-                    match = re.fullmatch(pattern, normalized)
+                    match = re.fullmatch(normalize("NFC", pattern), normalized)
                     if match and 0 < (value := int(match[1])) <= maximum:
                         rows.append(dict(page=page, quote=quote, kind=kind, value=value))
                         break
@@ -55,7 +56,7 @@ LABELS = {
     "deductions": ("deductions", "কর্তন", "الخصومات"),
     "net": ("net pay", "হাতে পাওয়া", "صافي الراتب"),
 }
-BY_LABEL = {name: field for field, names in LABELS.items() for name in names}
+BY_LABEL = {normalize("NFC", name): field for field, names in LABELS.items() for name in names}
 
 
 def payslip(pages):
@@ -65,7 +66,7 @@ def payslip(pages):
     for page, text in enumerate(pages, 1):
         for line in text.splitlines():
             label, _, raw = line.replace("：", ":").partition(":")
-            key = BY_LABEL.get(label.strip().casefold())
+            key = BY_LABEL.get(normalize("NFC", label.strip().casefold()))
             if not key:
                 continue
             match = re.fullmatch(r"(USD|SAR|BDT)\s+(\d{1,8}(?:\.\d{1,2})?)", raw.strip(), re.I)

@@ -17,6 +17,11 @@ class Rules(unittest.TestCase):
         )
         self.assertEqual(run(S["offer"].replace("345", "৩০০"))["status"], "matched")
 
+    def test_equivalent_bengali_spellings(self):
+        for name in ["ভি\u09dfেতনাম", "ভি\u09af\u09bcেতনাম"]:
+            self.assertEqual(run(S["offer"].replace("Vietnam", name))["status"], "mismatch")
+        self.assertEqual(run("RL2062\nAgency: Other")["agencyStatus"], "conflict")
+
     def test_unknown(self):
         for t in ("Basic", "Plastic Technician", "RL-DEMO", "Vietnam", "DEMO-01"):
             self.assertEqual(run(S["offer"].replace(t, ""))["status"], "unverified")

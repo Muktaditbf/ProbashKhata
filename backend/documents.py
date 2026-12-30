@@ -32,7 +32,9 @@ def ocr(img):
     if all((data / f"{x}.traineddata").exists() for x in ["eng", "ben"]):
         args.extend(["--tessdata-dir", str(data), "-l", "eng+ben"])
     else:
-        args.extend(["-l", "eng"])
+        # Container images may install language packs in the OS data directory.
+        langs = os.environ.get("PK_OCR_LANGS", "eng")
+        args.extend(["-l", langs])
     return (
         subprocess.run(
             args, input=file.getvalue(), capture_output=True, timeout=18, check=True
