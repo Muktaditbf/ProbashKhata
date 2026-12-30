@@ -1,13 +1,16 @@
 """Playwright smoke journey for a disposable local test environment only."""
+import os
 import secrets
 from playwright.sync_api import sync_playwright, expect
+
+URL = os.environ.get("TEST_URL", "http://127.0.0.1:8000") + "/"
 
 
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch()
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.on("dialog", lambda popup: popup.accept())
-    page.goto("http://127.0.0.1:8000/")
+    page.goto(URL)
     page.get_by_text("English", exact=True).click()
 
     def click(label):
@@ -15,9 +18,9 @@ with sync_playwright() as runtime:
 
     click("Try a sample")
     click("Plan your budget")
-    page.locator(".import summary").click()
-    page.locator(".import input").fill("240000")
-    page.locator(".import textarea").fill("24 10000 500 50")
+    page.locator(".import summary").first.click()
+    for i, value in enumerate(("240000", "10550", "24")):
+        page.locator(".import input").nth(i).fill(value)
     click("Calculate")
     expect(page.locator(".summary")).to_contain_text("33 months")
     click("My cases")
@@ -42,5 +45,5 @@ with sync_playwright() as runtime:
     page.locator("[name=password]").fill(password)
     page.locator("dialog button[type=submit]").click()
     expect(page.locator("dialog")).not_to_be_visible()
-    assert page.request.get("http://127.0.0.1:8000/api/auth/me").status == 401
+    assert page.request.get(URL + "api/auth/me").status == 401
     browser.close()

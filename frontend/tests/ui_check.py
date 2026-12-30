@@ -133,7 +133,7 @@ def u2_focus(p):
 def u2_long_text(p):
     """Very long names fit in both languages at every target width."""
     submit(p, LONG)
-    for width in (360, 390, 768, 1280):
+    for width in (320, 360, 390, 640, 768, 1280):  # 320, 640: 200% zoom
         p.set_viewport_size({"width": width, "height": 780})
         for en in (False, True):
             language(p, en)
@@ -281,6 +281,68 @@ def u3_draft(p):
     p.get_by_label("Medical").uncheck()
     assert printer.is_disabled() and p.locator(".print").text_content() == ""
     assert len(asked) == 2
+    fits(p)
+
+
+def u4_loan(p):
+    """Two plain questions build the schedule. A cleared answer drops the old one."""
+    sample(p)
+    language(p, True)
+    p.locator(".space .primary").click()
+    p.locator(".import summary").first.click()
+    fields, box = p.locator(".import input"), p.locator(".summary")
+
+    def loan(*values):
+        for i, value in enumerate(values):
+            fields.nth(i).fill(value)
+        p.get_by_text("Calculate", exact=True).click()
+
+    loan("240000", "10550", "24")
+    assert "33 months" in box.inner_text()
+    fits(p)
+    loan("240000", "10550", "")
+    p.get_by_role("alert").wait_for()
+    assert box.count() == 0, "used instalments the user had cleared"
+    loan("240000", "100", "24")
+    p.get_by_text("do not repay the loan").wait_for()
+    assert box.count() == 0
+    # Typing an uneven schedule is left as typed.
+    p.get_by_text("Instalments are not equal").click()
+    lines = p.locator(".import textarea")
+    lines.fill("12 10000 500 50\n12 10000 300 50")
+    p.get_by_text("Calculate", exact=True).click()
+    box.wait_for()
+    assert lines.input_value().startswith("12 10000 500 50") and fields.nth(1).input_value() == ""
+    fits(p)
+
+
+def u4_permissions(p):
+    """Real letters show their own currency and basis, and only like is compared with like."""
+    language(p, True)
+    base = "RL-1311 Libya 49.00.0000.000.000.11.0102.26.196 23-12-2026 Shaden Company for Clothing Manufactory Tailor "
+    for pay, expected in (
+        ("Salary USD 400/month", "promises $100 more"),
+        ("Salary USD 300/month", "state the same pay"),
+        ("Basic USD 300/month", "states pay differently"),
+    ):
+        submit(p, base + pay)
+        shown = p.locator("article").inner_text()
+        assert expected in shown and "1,19,450" in shown, (pay, shown)
+    submit(p, "RL-2818 Serbia 49.00.0000.000.047.00.0060.26.114 27/12/2026 SLABOLJUB LUKA PR GRADEVINSKA RADNJA VAVA 01 DUBOVAC Cleaning Worker EUR 650")
+    shown = p.locator(".match").inner_text()
+    assert "EUR 650" in shown and "period not stated" in shown, shown
+    fits(p)
+
+
+def u4_contract_gap(p):
+    """A pay cut is shown even when no official row exists."""
+    language(p, True)
+    submit(p, "ABC Company Dubai Driver Basic USD 400/month")
+    p.locator(".space button").nth(1).click()
+    p.locator("#contract-text").fill("ABC Company Dubai Driver Basic USD 300/month")
+    p.locator(".space .primary").click()
+    p.locator("article strong").first.wait_for()
+    assert "pays $100 less" in p.locator("article strong").first.inner_text()
     fits(p)
 
 

@@ -3,6 +3,7 @@
 backend/**
 !backend/*.py
 !backend/agencies.json
+!backend/permissions.json
 !backend/requirements.lock
 !backend/requirements-postgres.txt
 !backend/migrations/

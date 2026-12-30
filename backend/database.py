@@ -16,6 +16,23 @@ class Database:
     def __init__(self, location):
         self.location = location
         self.postgres = location.startswith(("postgresql://", "postgres://"))
+        self.pool = None
+
+    def open(self):
+        """Reuse connections while serving. One-off jobs connect directly."""
+        if self.postgres:
+            from psycopg_pool import ConnectionPool
+
+            self.pool = ConnectionPool(
+                self.location, min_size=1, max_size=int(os.environ.get("PK_DB_POOL", "8")),
+                timeout=5, max_idle=300, check=ConnectionPool.check_connection, open=True,
+                kwargs={"connect_timeout": 5},
+            )
+
+    def close(self):
+        if self.pool:
+            self.pool.close()
+            self.pool = None
 
     @classmethod
     def configured(cls):
@@ -39,7 +56,13 @@ class Database:
         if self.postgres:
             import psycopg
 
-            with psycopg.connect(self.location, connect_timeout=5) as db:
+            source = (
+                self.pool.connection() if self.pool
+                else psycopg.connect(self.location, connect_timeout=5)
+            )
+            with source as db:
+                # A stuck query must not hold a shared connection.
+                db.execute("SET LOCAL statement_timeout = '10s'")
                 yield lambda sql, args=(): db.execute(sql.replace("?", "%s"), args)
             return
         db = sqlite3.connect(self.location, timeout=5)

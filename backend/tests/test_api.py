@@ -190,6 +190,14 @@ class API(IsolatedAsyncioTestCase):
         self.assertEqual(sorted(r[0] for r in results), [200, 409])
         self.assertEqual((await call("GET", path, cookie=token))[1]["revision"], 2)
 
+    async def test_database_outage_is_a_clean_503(self):
+        from backend.main import DatabaseDown
+        with patch.object(app.state.db, "transaction", side_effect=DatabaseDown("host=private")):
+            with self.assertLogs("uvicorn.error", "ERROR") as log:
+                status, body, _ = await call("GET", "/healthz")
+        self.assertEqual((status, body), (503, {"detail": "unavailable"}))
+        self.assertNotIn("private", str(log.output))
+
     async def test_receipt_does_not_create_payment(self):
         status, result, _ = await call("POST", "/api/receipt", {"pages": ["Paid: BDT 500"]})
         self.assertEqual(status, 200)

@@ -33,6 +33,7 @@ import {
 } from "./voice";
 import Cases, { type Snapshot, type RecordKey } from "./Cases";
 import Payslip from "./Payslip";
+import EvenLoan from "./EvenLoan";
 import { financing } from "./schedule.js";
 import {
   Compare,
@@ -53,6 +54,7 @@ type Report = {
   agencyStatus: string;
   directory: {
     checked: string;
+    name: string | null;
     validity: string | null;
     url: string;
     stale: boolean;
@@ -65,6 +67,16 @@ type Report = {
   status: string;
   pay: number | null;
   reference: Row | null;
+  permission: {
+    memo: string;
+    date: string;
+    country: [string, string];
+    currency: string;
+    low: number;
+    high: number;
+    basis: string;
+  } | null;
+  gap: number | null;
   cross: Row | null;
   delta: number | null;
   contractPay: number | null;
@@ -402,6 +414,11 @@ function App() {
         "info",
       ]);
     } catch (e) {
+      if (e instanceof Error && e.message === "429")
+        return error([
+          "এখন অনেকে নথি দিচ্ছেন। এক মিনিট পরে আবার চেষ্টা করুন, অথবা লিখুন।",
+          "Many documents are being read now. Try again in a minute, or type instead.",
+        ]);
       error([
         "ফাইল পড়া যায়নি। ৫ এমবি ও ৫ পাতার মধ্যে রাখুন অথবা লিখুন।",
         "Could not read. Use up to 5 MB and 5 pages, or type instead.",
@@ -696,6 +713,13 @@ function App() {
           "Several RL numbers found. Keep only the agency sending you.",
         ),
       );
+    else if (x.agencyStatus === "name_unchecked")
+      list.push(
+        t(
+          "এজেন্সির নাম বাংলায় লেখা, সরকারি তালিকা ইংরেজিতে। নিচের নামের সঙ্গে নিজে মিলিয়ে নিন।",
+          "The agency name is in Bengali but the official list is in English. Compare it with the name below yourself.",
+        ),
+      );
     else if (!x.license)
       list.push(
         t(
@@ -727,8 +751,8 @@ function App() {
     else if (x.reference)
       list.push(
         t(
-          "সরকারি সারিতে বেতনের সময়কাল নিশ্চিত নয়। তাই অঙ্ক দুটি শুধু পাশাপাশি দেখানো হয়েছে।",
-          "The government row does not confirm the pay period, so the amounts are only shown side by side.",
+          "অনুমতিপত্রে বেতন অন্যভাবে লেখা (মুদ্রা, মাসিক বা মূল বেতন)। তাই অঙ্ক দুটি শুধু পাশাপাশি দেখানো হয়েছে।",
+          "The permission states pay differently (currency, monthly or basic), so the amounts are only shown side by side.",
         ),
       );
     return list;
@@ -746,6 +770,21 @@ function App() {
   }
   const isPayment = (c: Report["clauses"][number]) =>
     c.kind === "pay_now" || c.kind === "receipt";
+  /** The amount exactly as the permission labels it. */
+  function officialPay(x: Report) {
+    const p = x.permission;
+    if (!p) return ["", ""];
+    const amount =
+      p.currency === "USD" ? "$" + n(p.low) : p.currency + " " + n(p.low);
+    const basis: Record<string, string> = {
+      basic_monthly: t("মাসিক মূল বেতন", "basic monthly pay"),
+      monthly: t("মাসিক বেতন", "monthly pay"),
+      gross_monthly: t("মাসে সব মিলিয়ে", "gross monthly pay"),
+      basic: t("মূল বেতন, সময়কাল লেখা নেই", "basic pay, period not stated"),
+      stated: t("বেতন, সময়কাল লেখা নেই", "pay, period not stated"),
+    };
+    return [amount + (p.high > p.low ? "–" + n(p.high) : ""), basis[p.basis]];
+  }
   function deltaText(x: Report) {
     if (x.delta == null) return "";
     if (x.delta === 0)
@@ -863,7 +902,7 @@ function App() {
                     r.reference
                       ? t("অনুমতিতে এই পদ", "This job in the permission") +
                         " — " +
-                        `${r.reference[0]}, ${r.reference[1]}, $${n(r.reference[2])}`
+                        `${r.reference[0]}, ${r.reference[1]}, ${officialPay(r).join(" ")}`
                       : "",
                     r.url ? t("উৎস", "Source") + " — " + r.url : "",
                   ]
@@ -1226,8 +1265,17 @@ function App() {
                         {t("অনুমতিতে এই পদ", "This job in the permission")}
                       </small>
                       {r.reference[0]} · {r.reference[1]}
+                      {r.permission?.memo && (
+                        <small>
+                          {r.permission.country[en ? 0 : 1]} ·{" "}
+                          {r.permission.memo} · {r.permission.date}
+                        </small>
+                      )}
                     </span>
-                    <b>${n(r.reference[2])}</b>
+                    <b>
+                      {officialPay(r)[0]}
+                      <small>{officialPay(r)[1]}</small>
+                    </b>
                   </div>
                 )}
                 {r.cross && (
@@ -1260,7 +1308,7 @@ function App() {
                 {r.url && (
                   <p>
                     <a href={r.url} target="_blank" rel="noreferrer">
-                      {t("মূল অনুমতি • পৃষ্ঠা ১ ↗", "Original permission • p. 1 ↗")}
+                      {t("মূল অনুমতিপত্র ↗", "Original permission ↗")}
                     </a>
                   </p>
                 )}
@@ -1285,6 +1333,21 @@ function App() {
                       </span>
                       <b>{r.contractPay ? "$" + n(r.contractPay) : "—"}</b>
                     </div>
+                    {!!r.gap && (
+                      <p>
+                        <strong>
+                          {r.gap < 0
+                            ? t(
+                                `একই চাকরির কাগজ হলে চুক্তিতে $${n(-r.gap)} কম। সই করার আগে লিখিত কারণ চান।`,
+                                `If both papers are for the same job, the contract pays $${n(-r.gap)} less. Ask why in writing before you sign.`,
+                              )
+                            : t(
+                                `একই চাকরির কাগজ হলে চুক্তিতে $${n(r.gap)} বেশি। কোনটি ঠিক, লিখিত জেনে নিন।`,
+                                `If both papers are for the same job, the contract pays $${n(r.gap)} more. Ask in writing which one is right.`,
+                              )}
+                        </strong>
+                      </p>
+                    )}
                     {sourceOf("contract-text", contract, r.contractPay)}
                     {anchors.contract?.map(pageNote)}
                   </>
@@ -1302,25 +1365,42 @@ function App() {
                       : r.agencyStatus === "server_locked"
                         ? t("তালিকায় লক করা আছে", "Directory entry locked")
                         : r.agencyStatus === "conflict"
-                          ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch")
-                          : r.agencyStatus === "expired"
-                            ? t(
-                                "তালিকাভুক্ত মেয়াদ শেষ",
-                                "Listed validity has ended",
-                              )
-                            : r.license
-                              ? r.company +
-                                " · " +
+                          ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch") +
+                            (r.directory?.name
+                              ? " · " +
                                 r.rl +
-                                " · " +
-                                t("তালিকায় সক্রিয়", "Listed active") +
-                                (r.directory?.validity
-                                  ? " · " + r.directory.validity
-                                  : "")
-                              : t(
-                                  "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                                  "Agency licence unverified.",
-                                )}
+                                " — " +
+                                t("তালিকায় নাম", "Listed name") +
+                                " " +
+                                r.directory.name
+                              : "")
+                          : r.agencyStatus === "name_unchecked"
+                            ? r.rl +
+                              " · " +
+                              t(
+                                "এই আরএল তালিকায় আছে। নামটি নিজে মিলিয়ে নিন —",
+                                "This RL is listed. Compare the name yourself:",
+                              ) +
+                              " " +
+                              r.directory?.name
+                            : r.agencyStatus === "expired"
+                              ? t(
+                                  "তালিকাভুক্ত মেয়াদ শেষ",
+                                  "Listed validity has ended",
+                                )
+                              : r.license
+                                ? r.company +
+                                  " · " +
+                                  r.rl +
+                                  " · " +
+                                  t("তালিকায় সক্রিয়", "Listed active") +
+                                  (r.directory?.validity
+                                    ? " · " + r.directory.validity
+                                    : "")
+                                : t(
+                                    "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                                    "Agency licence unverified.",
+                                  )}
                 </p>
                 {r.directory && (
                   <p>
@@ -1343,8 +1423,9 @@ function App() {
                     )}{" "}
                     {tk(r.fee.limit)}.{" "}
                     <a href={r.url} target="_blank" rel="noreferrer">
-                      {t("ধারা", "Clause")} {r.fee.clause} · {t("পৃষ্ঠা", "p.")}{" "}
-                      {r.fee.pages.join("–")} ↗
+                      {r.fee.clause &&
+                        t("ধারা", "Clause") + " " + r.fee.clause + " · "}
+                      {t("পৃষ্ঠা", "p.")} {r.fee.pages.map(n).join("–")} ↗
                     </a>
                   </div>
                 )}
@@ -1454,29 +1535,45 @@ function App() {
                     borrowed,
                     setBorrowed,
                   )}
-                  <label className="field">
-                    {t(
-                      "প্রতি লাইনে মাসসংখ্যা, মাসিক আসল, সুদ, ফি। ফাঁকা দিয়ে আলাদা করুন।",
-                      "Each line gives months, monthly principal, interest and fee. Separate with spaces.",
-                    )}
-                    <textarea
-                      value={loan}
-                      rows={3}
-                      maxLength={24000}
-                      placeholder="24 10000 500 50"
-                      onChange={(e) => {
-                        sums.current++;
-                        summary(null);
-                        setLoan(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <small>
-                    {t(
-                      "যেমন ২৪ ১০০০০ ৫০০ ৫০ অর্থ ২৪ মাসে প্রতি মাসে ১০,৫৫০ টাকা। ঋণের আসল ২,৪০,০০০।",
-                      "Example: 24 10000 500 50 means 24 payments of ৳10,550 on ৳240,000 principal.",
-                    )}
-                  </small>
+                  <EvenLoan
+                    borrowed={borrowed}
+                    loan={loan}
+                    change={(x) => {
+                      sums.current++;
+                      summary(null);
+                      setLoan(x);
+                    }}
+                    field={field}
+                    t={t}
+                  />
+                  <details>
+                    <summary>
+                      {t("কিস্তি সমান নয়", "Instalments are not equal")}
+                    </summary>
+                    <label className="field">
+                      {t(
+                        "প্রতি লাইনে মাসসংখ্যা, মাসিক আসল, সুদ, ফি। ফাঁকা দিয়ে আলাদা করুন।",
+                        "Each line gives months, monthly principal, interest and fee. Separate with spaces.",
+                      )}
+                      <textarea
+                        value={loan}
+                        rows={3}
+                        maxLength={24000}
+                        placeholder="24 10000 500 50"
+                        onChange={(e) => {
+                          sums.current++;
+                          summary(null);
+                          setLoan(e.target.value);
+                        }}
+                      />
+                    </label>
+                    <small>
+                      {t(
+                        "যেমন ২৪ ১০০০০ ৫০০ ৫০ অর্থ ২৪ মাসে প্রতি মাসে ১০,৫৫০ টাকা। ঋণের আসল ২,৪০,০০০।",
+                        "Example: 24 10000 500 50 means 24 payments of ৳10,550 on ৳240,000 principal.",
+                      )}
+                    </small>
+                  </details>
                 </details>
                 {r?.fee && (
                   <p className="info">

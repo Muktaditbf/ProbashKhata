@@ -404,6 +404,16 @@ textarea {
 .data b {
   white-space: nowrap;
 }
+.data b small {
+  display: block;
+  max-width: 120px;
+  margin-left: auto;
+  text-align: right;
+  white-space: normal;
+}
+.data > span {
+  min-width: 0;
+}
 .warn,
 aside,
 [role="alert"] {
@@ -810,4 +820,7 @@ summary {
   .cases .row .button {
     font-size: 16px;
   }
+}
+.primary + .summary {
+  margin-top: 20px;
 }

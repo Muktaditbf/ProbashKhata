@@ -12,7 +12,8 @@ _slot = BoundedSemaphore(1)
 
 
 def read_file(raw):
-    if not _slot.acquire(blocking=False):
+    # OCR is heavy, so documents take turns. A short queue beats an instant refusal.
+    if not _slot.acquire(timeout=20):
         raise DocumentError(429, "busy")
     try:
         keys = ("PATH", "SystemRoot", "TESSERACT_CMD", "PK_OCR_LANGS", "TESSDATA_PREFIX",

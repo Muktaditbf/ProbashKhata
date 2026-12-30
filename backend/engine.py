@@ -8,38 +8,14 @@ from unicodedata import normalize
 from pydantic import BaseModel, Field
 
 from .registry import DIRECTORY, CHECKED, SOURCE
+from .permissions import PERMISSIONS, Job, cited, dated
 from .evidence import TERMS, findings, compare_terms
 
-PDF = (
-    "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/"
-    "V2Ministry/o/office-probashi/2026/11/9f9ccf2e-8e16-4efa-9a5b-14ce9d8bfc41.pdf"
-)
-# Never mix fixtures into the published snapshot.
-ROWS = {
-    "RLDEMO": [
-        ("Factory A", "Plastic Technician", 300),
-        ("Builder B", "Construction Technician", 345),
-    ],
-    "301": [
-        ("Branch of Nhat Nam Mechanical Company Limited", "Mechanical Engineering Technician", 532),
-        ("Viet Xo Ha Noi Steel Joint Stock Company", "Building Materials Production Technician", 304),
-        ("Thine Phat Wood Production Service Company Ltd", "Wooden Furniture Production Technician", 345),
-    ],
-    "348": [
-        (
-            "Atlantis Plastic Joint Stock Company",
-            "Plastic Product Production Technician",
-            300,
-        ),
-        ("ACT Construction Company Limited", "Construction Technician", 345),
-        ("CQS Precision Die Casting INC", "Mechanical Machine Technician", 304),
-        ("GL Lang Vet Company Limited", "Wood Production Technician", 304),
-    ],
-}
-PERMISSIONS = {
-    "301": ("06", PDF.rsplit("/", 1)[0] + "/924f5117-577e-4276-b186-da8ef45fa1b5.pdf", [1]),
-    "348": ("29", PDF, [1, 2]),
-}
+# Fictional rows for the sample. Never mix them into the published permissions.
+DEMO = dict(currency="USD", basis="basic_monthly", fee=None, country=["Vietnam", "ভিয়েতনাম"], jobs=[
+    Job("Factory A", "Plastic Technician", 300, 300),
+    Job("Builder B", "Construction Technician", 345, 345),
+])
 BN = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 WARNINGS = {
     "passport": r"retain (?:your )?passport|passport held by",
@@ -54,6 +30,12 @@ PRESSURE = (
     r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)"
     r"|(?:pay|send).{0,45}?today"
 )
+
+
+# An amount beside any currency means pay is written, even if it cannot be compared.
+CURRENCY = (r"(?:\$|\b(?:usd|eur|euro|sar|bdt|aed|qar|kwd|omr|myr|jpy|yen|rub|rubles?|vnd|krw|rsd|dinars?|riyals?)\b"
+            r"|ডলার|ইউরো|রিয়াল|টাকা|দিনার|রিঙ্গিত|রুবল|ইয়েন)")
+MONEY = normalize("NFC", rf"{CURRENCY}\s*\d|\d\s*{CURRENCY}")
 
 
 class Check(BaseModel):
@@ -91,10 +73,34 @@ def salary(s):
     return value if 0 < value <= 10000000 else None
 
 
+def monthly(s):
+    return bool(re.search(r"\bmonthly\b|(?:/|per |a ) *month\b|মাসিক|প্রতি মাস|/মাস", s))
+
+
 def basis(s):
-    return bool(re.search(r"\bbasic\b|মূল বেতন", s) and re.search(
-        r"\bmonthly\b|(?:/|per |a ) *month\b|মাসিক|প্রতি মাস|/মাস", s
-    ))
+    return bool(re.search(r"\bbasic\b|মূল বেতন", s)) and monthly(s)
+
+
+def trade_name(name):
+    """Ignore company-form words and punctuation, never a differing name."""
+    name = re.sub(r"^\s*(?:m/s|messrs|মেসার্স)\b\.?", " ", name.casefold())
+    words = re.sub(r"[^\w]+", " ", name).split()
+    return "".join(word for word in words if word not in {"ltd", "limited", "pte", "pvt"})
+
+
+def named(text, jobs, field):
+    """Names found in the text. A longer name hides the shorter one inside it."""
+    found = {name for job in jobs if contains(text, clean(name := getattr(job, field)))}
+    return {a for a in found if not any(a != b and contains(clean(b), clean(a)) for b in found)}
+
+
+def comparable_pay(permission, offer):
+    """The offer must label its pay the way the permission does."""
+    if permission["currency"] != "USD":
+        return False
+    if permission["basis"] == "basic_monthly":
+        return basis(offer)
+    return permission["basis"] == "monthly" and monthly(offer) and not basis(offer)
 
 
 def agency_status(rl, offer, today):
@@ -114,8 +120,12 @@ def agency_status(rl, offer, today):
         r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
         offer, re.I,
     )
-    if any(" ".join(item.split()).casefold() != name.casefold() for item in names):
+    latin = [item for item in names if re.search("[a-z]", item, re.I)]
+    if any(trade_name(item) != trade_name(name) for item in latin):
         return "conflict"
+    # The register is in English, so a Bengali name needs the reader's own check.
+    if len(latin) < len(names):
+        return "name_unchecked"
     return "listed"
 
 
@@ -141,40 +151,43 @@ def analyze(query):
     agency = agency_status(rl, query.offer, today)
     licensed = agency == "listed"
     # The same agency can have many permissions. Resolve one memo before looking at pay.
-    memos = set(re.findall(r"(?<!\d)048\.31\.0016\.26\.(\d+)(?!\d)", text))
-    memo = next(iter(memos)) if len(memos) == 1 and rl == "RL2062" else None
-    day, url, pages = PERMISSIONS.get(memo, (None, None, []))
-    context = bool(demo and contains(text, "demo-01") and not memos)
-    if day and not contains(text, "demo-01"):
-        context = bool(re.search(
-            rf"(?<!\d)(?:{day}[./ -]12[./ -]2026|2026-12-{day}|{day} ডিসেম্বর 2026)(?!\d)",
-            text,
-        ))
-    rows = ROWS.get("RLDEMO" if demo else memo, [])
-    candidates = ROWS["RLDEMO"] if demo else [row for key in PERMISSIONS for row in ROWS[key]]
-    employers = [r for r in candidates if contains(text, r[0])]
-    positions = [r for r in candidates if contains(text, r[1])]
+    memos = cited(text, clean)
+    permission = None
+    if demo:
+        permission = DEMO if contains(text, "demo-01") and not memos else None
+    elif len(memos) == 1 and memos[0]["rl"] == rl and not contains(text, "demo-01"):
+        permission = memos[0] if dated(text, memos[0]["date"]) else None
+    jobs = permission["jobs"] if permission else []
+    # Any other known employer makes the job ambiguous. Roles repeat across letters.
+    known = DEMO["jobs"] if demo else [job for row in PERMISSIONS for job in row["jobs"]]
+    employers, roles = named(text, known, "employer"), named(text, jobs, "role")
     # Salary is deliberately excluded from the identity join.
-    unique = len(employers) == len(positions) == 1 and employers == positions and employers[0] in rows
+    matches = [job for job in jobs if {job.employer} == employers and {job.role} == roles]
     target = (
-        employers[0]
-        if unique and context and (contains(text, "vietnam") or contains(text, "ভিয়েতনাম"))
+        matches[0]
+        if len(matches) == 1 and any(contains(text, clean(name)) for name in permission["country"])
         else None
     )
     pay = salary(text)
-    different_job = any(
-        (contains(contract, r[0]) or contains(contract, r[1])) and r != target
-        for r in candidates
-    )
+    different_job = bool(target and (
+        named(contract, known, "employer") - {target.employer}
+        or named(contract, jobs, "role") - {target.role}
+    ))
     other = salary(contract) if not different_job else None
-    comparable = bool(target and pay and demo and basis(text))
-    alternatives = [r for r in rows if target and r != target and r[2] == pay and target[2] != pay]
+    comparable = bool(target and pay and comparable_pay(permission, text))
+    alternatives = [
+        [job.employer, job.role, job.low] for job in jobs
+        if target and pay and permission["currency"] == "USD" and job != target
+        and job.low <= pay <= job.high and not target.low <= pay <= target.high
+    ]
     cross = alternatives[0] if len(alternatives) == 1 else None
-    difference = pay - target[2] if comparable else None
+    difference = None
+    if comparable:
+        difference = pay - min(max(pay, target.low), target.high)
     status = "unverified"
     if comparable:
         status = "mismatch" if difference else "matched"
-    elif not re.search(r"usd|ডলার|\$|\d+\s*(?:sar|রিয়াল|টাকা|bdt)", text):
+    elif not re.search(MONEY, text):
         status = "missing"
     clauses = []
     evidence = {}
@@ -190,7 +203,7 @@ def analyze(query):
         if quote := pressure_quote(raw):
             clauses.append(dict(source=label, kind="pay_now", quote=quote))
     same_job = bool(
-        target and not different_job and contains(contract, target[0]) and contains(contract, target[1])
+        target and not different_job and contains(contract, clean(target.employer)) and contains(contract, clean(target.role))
     )
     change = (
         other - pay
@@ -198,11 +211,18 @@ def analyze(query):
         else None
     )
     terms, counts = compare_terms(evidence["offer"], evidence["contract"], same_job)
-    # Permission clause ঝ, pages 1–2. Never attach this to an agency alone.
+    # Without an official row, only the user can say both papers are for one job.
+    gap = (
+        other - pay
+        if pay and other and not target and not named(contract, known, "employer") - employers
+        and basis(text) and basis(contract)
+        else None
+    )
+    # A limit belongs to one letter. Never attach it to an agency alone.
     fee = None
-    if target and rl == "RL2062" and licensed:
-        fee = dict(limit=167000, currency="BDT", methods=["cheque", "bank_draft", "pay_order"],
-                   after=["visa", "flight"], pages=pages, clause="ঝ")
+    if target and licensed and permission["fee"]:
+        fee = dict(currency="BDT", methods=["cheque", "bank_draft", "pay_order"],
+                   after=["visa", "flight"], **permission["fee"])
     return dict(
         fee=fee,
         terms=terms,
@@ -215,21 +235,27 @@ def analyze(query):
         company=("Agency Demo" if demo else DIRECTORY[rl][0]) if licensed else None,
         directory=None if demo else dict(
             checked=CHECKED.isoformat(), url=SOURCE,
+            name=DIRECTORY[rl][0] if rl in DIRECTORY else None,
             validity=DIRECTORY[rl][2].isoformat() if rl in DIRECTORY else None,
             stale=(today - CHECKED).days > 30,
         ),
         status=status,
         pay=pay,
-        reference=target,
+        reference=[target.employer, target.role, target.low] if target else None,
+        permission=dict(
+            {key: permission.get(key) for key in ("memo", "date", "country", "currency", "basis")},
+            low=target.low, high=target.high,
+        ) if target else None,
         cross=cross,
         delta=difference,
         contractPay=other,
         change=change,
+        gap=gap,
         clauses=clauses,
-        url=url if context else None,
+        url=permission.get("url") if permission else None,
         missingRL=not ids and not rl,
         monthly=basis(text),
-        contractMonthly=basis(contract) and same_job,
+        contractMonthly=basis(contract) and (same_job or not target),
     )
 
 

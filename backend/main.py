@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -10,6 +11,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
+
+try:
+    from psycopg import OperationalError as DatabaseDown
+except ImportError:  # Local SQLite installs do not need the PostgreSQL driver.
+    from sqlite3 import OperationalError as DatabaseDown
 
 from .accounts import router, throttle
 from .database import Database, production
@@ -23,7 +29,7 @@ from .finance import FinancedBudget, project
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend" / "dist"
 LIMIT = 5 * 1024 * 1024
-UPLOADS = BoundedSemaphore(2)
+UPLOADS = BoundedSemaphore(4)
 
 
 @asynccontextmanager
@@ -37,8 +43,12 @@ async def lifespan(app):
         raise RuntimeError("Set PK_ORIGIN to the public HTTPS origin without trailing slash")
     app.state.origin = origin
     app.state.db = Database.configured()
-    await run_in_threadpool(app.state.db.verify_runtime if production() else app.state.db.migrate)
-    yield
+    try:
+        await run_in_threadpool(app.state.db.verify_runtime if production() else app.state.db.migrate)
+        await run_in_threadpool(app.state.db.open)
+        yield
+    finally:
+        await run_in_threadpool(app.state.db.close)
 
 
 app = FastAPI(title="ProbashKhata", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -49,6 +59,13 @@ app.include_router(router)
 async def validation_error(request, exc):
     # FastAPI's default validation errors can contain supplied account and document data.
     return JSONResponse({"detail": "invalid_input"}, status_code=422)
+
+
+@app.exception_handler(DatabaseDown)
+async def database_down(request, exc):
+    # The message can name the server or account, so only its type is logged.
+    logging.getLogger("uvicorn.error").error("database unavailable: %s", type(exc).__name__)
+    return JSONResponse({"detail": "unavailable"}, status_code=503, headers={"Retry-After": "5"})
 
 
 @app.middleware("http")

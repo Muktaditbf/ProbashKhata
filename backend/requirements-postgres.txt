@@ -1,2 +1,2 @@
 -r requirements.lock
-psycopg[binary]==3.2.12
+psycopg[binary,pool]==3.2.12
