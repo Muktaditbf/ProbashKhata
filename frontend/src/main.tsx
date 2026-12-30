@@ -1,4 +1,4 @@
-import React, { useState as state, useEffect } from "react";
+import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpenCheck,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import sample from "../../shared/sample.json";
 import Travel from "./Travel";
+import { findAmount, toDigits } from "./source";
 import "./style.css";
 
 type Row = [string, string, number];
@@ -40,6 +41,7 @@ type Report = {
   url: string | null;
   monthly: boolean;
   contractMonthly: boolean;
+  missingRL: boolean;
 };
 type Entry = { amount: number; receipt: boolean; title: string };
 type Summary = {
@@ -88,16 +90,15 @@ function App() {
   const [date, setDate] = state(""),
     [amount, setAmount] = state(""),
     [rc, setRc] = state(false);
+  const fixing = useRef<{ id: string; start: number; end: number } | null>(
+    null,
+  );
   const [selected, setSelected] = state(true);
   const t = (bn: string, eng: string) => (en ? eng : bn);
   const n = (v: number) =>
     v.toLocaleString(en ? "en-IN" : "bn-BD", { maximumFractionDigits: 2 });
   const tk = (v: number) => "৳" + n(v);
   const home = screen === "home";
-  const digits = (s: string) =>
-    s
-      .replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c)))
-      .replace(/,/g, "");
   const title = t("প্রবাসখাতা", "ProbashKhata");
   const demo = t("নমুনা তথ্য", "Sample data");
   const invalid = t(
@@ -113,6 +114,20 @@ function App() {
     localStorage.lang = en ? "en" : "bn";
     document.title = title;
   }, [en]);
+  useEffect(() => {
+    const at = fixing.current;
+    fixing.current = null;
+    const box = at && document.querySelector<HTMLTextAreaElement>("#" + at.id);
+    if (!box) return;
+    box.focus();
+    box.setSelectionRange(at.start, at.end);
+    // Browsers do not reliably scroll to a selection, so measure a cut copy.
+    const copy = box.cloneNode() as HTMLTextAreaElement;
+    box.after(copy);
+    copy.value = box.value.slice(0, at.end);
+    box.scrollTop = copy.scrollHeight - box.clientHeight / 2;
+    copy.remove();
+  }, [screen]);
   function go(s: Screen) {
     window.speechSynthesis?.cancel();
     setScreen(s);
@@ -202,12 +217,13 @@ function App() {
     setBusy(true);
     try {
       if (file.size > 5242880) throw new Error("413");
-      const res = await api("read", file);
+      // Textareas count CRLF as one character, so offsets need plain newlines.
+      const text = (await api("read", file)).text.replace(/\r\n?/g, "\n");
       clearDerived();
       if (second) {
-        setContract(res.text);
+        setContract(text);
         edit(true);
-      } else setOffer(res.text);
+      } else setOffer(text);
       error(t("নথি থেকে পাওয়া লেখা মিলিয়ে নিন।", "Review the extracted text."));
     } catch (e) {
       error(
@@ -314,7 +330,7 @@ function App() {
           inputMode="decimal"
           value={value}
           onChange={(e) => {
-            let v = digits(e.target.value);
+            const v = toDigits(e.target.value);
             if (/^\d{0,10}(\.\d{0,4})?$/.test(v)) {
               onChange(v);
               summary(null);
@@ -404,6 +420,104 @@ function App() {
     "এজেন্সির তালিকাভুক্ত অফিসে জিজ্ঞেস করুন, এই ব্যক্তি কি আপনার প্রতিনিধি? এই প্রাপককে টাকা দেওয়ার লিখিত অনুমতি আছে? রসিদ কে দেবে? নিশ্চিত না হওয়া পর্যন্ত টাকা পাঠাবেন না।",
     "Ask the listed office whether the broker represents them and who may collect payment and issue a receipt. Wait for written confirmation before paying.",
   );
+  function fixAmount(
+    id: "offer-text" | "contract-text",
+    text: string,
+    v: number | null,
+  ) {
+    fixing.current = { id, ...(findAmount(text, v) || { start: 0, end: 0 }) };
+    edit(!!contract);
+    go("offer");
+  }
+  function sourceOf(
+    id: "offer-text" | "contract-text",
+    text: string,
+    v: number | null,
+  ) {
+    const hit = findAmount(text, v);
+    return (
+      <div className="source">
+        <small>
+          {hit
+            ? t("যা লেখা আছে", "As written") + " — “" + hit.quote + "”"
+            : t(
+                "একটি স্পষ্ট ডলারের অঙ্ক পাওয়া যায়নি।",
+                "No single clear USD amount found.",
+              )}
+        </small>
+        <button onClick={() => fixAmount(id, text, v)}>
+          <PencilLine />
+          {hit ? t("অঙ্ক ঠিক করুন", "Fix amount") : t("লেখা ঠিক করুন", "Fix text")}
+        </button>
+      </div>
+    );
+  }
+  function gaps(x: Report) {
+    const list: string[] = [];
+    if (x.missingRL)
+      list.push(
+        t(
+          "এজেন্সির আরএল নম্বর লেখা নেই। এজেন্সির কাছে নম্বরটি চান।",
+          "No agency RL number is written. Ask the agency for it.",
+        ),
+      );
+    else if (!x.rl)
+      list.push(
+        t(
+          "একাধিক আরএল নম্বর আছে। যে এজেন্সি আপনাকে পাঠাবে শুধু সেটি রাখুন।",
+          "Several RL numbers found. Keep only the agency sending you.",
+        ),
+      );
+    else if (!x.license)
+      list.push(
+        t(
+          "এই আরএল বা এজেন্সির নাম আমাদের সীমিত তালিকার সঙ্গে মেলেনি। এতে অফার ভুয়া প্রমাণ হয় না। সরকারি তালিকায় দেখুন।",
+          "This RL or agency name does not match our limited list. That does not prove the offer is false. Check the official list.",
+        ),
+      );
+    else if (!x.reference)
+      list.push(
+        t(
+          "কোম্পানি, পদ, দেশ, স্মারক নম্বর ও তারিখ অনুমতিপত্রে যেমন আছে তেমন লিখুন। না জানলে এজেন্সির কাছে অনুমতির কপি চান।",
+          "Enter the company, job title, country, memo number and date exactly as on the permission. If unknown, ask the agency for a copy.",
+        ),
+      );
+    if (!x.pay)
+      list.push(
+        t(
+          "ডলারে একটি বেতন লিখুন। একাধিক অঙ্ক বা অন্য মুদ্রা মেলানো যায় না।",
+          "Enter one salary in USD. Several amounts or other currencies cannot be compared.",
+        ),
+      );
+    else if (!x.monthly)
+      list.push(
+        t(
+          "এটি মাসিক মূল বেতন কি না লেখা নেই। এজেন্সির কাছে লিখিত জানতে চান।",
+          "It does not say whether this is basic monthly pay. Ask the agency in writing.",
+        ),
+      );
+    else if (x.reference)
+      list.push(
+        t(
+          "সরকারি সারিতে বেতনের সময়কাল নিশ্চিত নয়। তাই অঙ্ক দুটি শুধু পাশাপাশি দেখানো হয়েছে।",
+          "The government row does not confirm the pay period, so the amounts are only shown side by side.",
+        ),
+      );
+    return list;
+  }
+  function clauseLine(c: Report["clauses"][number], i: number) {
+    return (
+      <div className="line" key={i}>
+        <b>{clauses[c.kind]}</b>
+        <small>
+          {c.source === "offer" ? t("অফার", "Offer") : t("চুক্তি", "Contract")} ·
+          “{c.quote}”
+        </small>
+      </div>
+    );
+  }
+  const isPayment = (c: Report["clauses"][number]) =>
+    c.kind === "pay_now" || c.kind === "receipt";
   function generate() {
     const lines = [
       t("অভিযোগের খসড়া", "Complaint draft"),
@@ -601,6 +715,7 @@ function App() {
                 <label className="field">
                   {t("বিজ্ঞাপন বা অফারের লেখা", "Advert or offer text")}
                   <textarea
+                    id="offer-text"
                     value={offer}
                     maxLength={16000}
                     onChange={(e) => {
@@ -628,6 +743,7 @@ function App() {
                     <label className="field">
                       {t("চুক্তির লেখা", "Contract text")}
                       <textarea
+                        id="contract-text"
                         value={contract}
                         maxLength={16000}
                         onChange={(e) => {
@@ -671,26 +787,49 @@ function App() {
                   </button>
                 </div>
                 <h2>{statuses[r.status]}</h2>
-                <p>
-                  {r.delta != null
-                    ? t(
-                        "অফার ও নির্দিষ্ট পদের বেতনের পার্থক্য",
-                        "Absolute difference from this job row",
-                      ) +
-                      " — $" +
-                      n(Math.abs(r.delta))
-                    : t(
-                        "একই কাজ ও একই ধরনের বেতনের যথেষ্ট তথ্য মেলেনি।",
-                        "Not enough evidence for a like-for-like comparison.",
+                {r.delta == null ? (
+                  <>
+                    <p>
+                      {t(
+                        "মেলানোর মতো তথ্য পাওয়া যায়নি। যা করতে পারেন —",
+                        "Not enough to compare yet. What you can do:",
                       )}
-                </p>
+                    </p>
+                    <ul>
+                      {gaps(r).map((g) => (
+                        <li key={g}>{g}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p>
+                    {r.delta === 0
+                      ? t(
+                          "অফার আর এই পদের অনুমতিতে একই বেতন লেখা।",
+                          "The offer and this job's permission state the same pay.",
+                        )
+                      : r.delta > 0
+                        ? t(
+                            `অনুমতির চেয়ে অফারে $${n(r.delta)} বেশি বলা হয়েছে।`,
+                            `The offer promises $${n(r.delta)} more than the permission.`,
+                          )
+                        : t(
+                            `অনুমতির চেয়ে অফারে $${n(-r.delta)} কম বলা হয়েছে।`,
+                            `The offer states $${n(-r.delta)} less than the permission.`,
+                          )}
+                  </p>
+                )}
                 <div className="data">
                   <span>{t("অফার", "Offer")}</span>
                   <b>{r.pay ? "$" + n(r.pay) : "—"}</b>
                 </div>
+                {sourceOf("offer-text", offer, r.pay)}
                 {r.reference && (
                   <div className="data match">
                     <span>
+                      <small>
+                        {t("অনুমতিতে এই পদ", "This job in the permission")}
+                      </small>
                       {r.reference[0]} · {r.reference[1]}
                     </span>
                     <b>${n(r.reference[2])}</b>
@@ -699,8 +838,13 @@ function App() {
                 {r.cross && (
                   <div className="data warn">
                     <span>
-                      {t("অন্য চাকরি", "Other job")} · {r.cross[0]} ·{" "}
-                      {r.cross[1]}
+                      <small>
+                        {t(
+                          "একই অঙ্ক অন্য চাকরির পাশে",
+                          "Same amount, but for another job",
+                        )}
+                      </small>
+                      {r.cross[0]} · {r.cross[1]}
                     </span>
                     <b>${n(r.cross[2])}</b>
                   </div>
@@ -713,15 +857,31 @@ function App() {
                   </p>
                 )}
                 {contract && (
-                  <div className="data">
-                    <span>
-                      {t("চুক্তি", "Contract")}
-                      {r.change != null ? " (" + n(r.change) + " USD)" : ""}
-                    </span>
-                    <b>{r.contractPay ? "$" + n(r.contractPay) : "—"}</b>
-                  </div>
+                  <>
+                    <div className="data">
+                      <span>
+                        {t("চুক্তি", "Contract")}
+                        {r.change ? (
+                          <small>
+                            {r.change < 0
+                              ? t(
+                                  `অফারের চেয়ে $${n(-r.change)} কম`,
+                                  `$${n(-r.change)} less than the offer`,
+                                )
+                              : t(
+                                  `অফারের চেয়ে $${n(r.change)} বেশি`,
+                                  `$${n(r.change)} more than the offer`,
+                                )}
+                          </small>
+                        ) : null}
+                      </span>
+                      <b>{r.contractPay ? "$" + n(r.contractPay) : "—"}</b>
+                    </div>
+                    {sourceOf("contract-text", contract, r.contractPay)}
+                  </>
                 )}
                 <h3>{t("টাকা দেওয়ার আগে", "Before you pay")}</h3>
+                {r.clauses.filter(isPayment).map(clauseLine)}
                 <p>
                   {r.license
                     ? r.company +
@@ -743,20 +903,10 @@ function App() {
                     {official}
                   </div>
                 </aside>
-                {r.clauses.length > 0 && (
+                {r.clauses.some((c) => !isPayment(c)) && (
                   <>
                     <h3>{t("কথা ও শর্ত", "Promises and terms")}</h3>
-                    {r.clauses.map((c, i) => (
-                      <div className="line" key={i}>
-                        <b>{clauses[c.kind]}</b>
-                        <small>
-                          {c.source === "offer"
-                            ? t("অফার", "Offer")
-                            : t("চুক্তি", "Contract")}{" "}
-                          · “{c.quote}”
-                        </small>
-                      </div>
-                    ))}
+                    {r.clauses.filter((c) => !isPayment(c)).map(clauseLine)}
                   </>
                 )}
                 <div className="row space">

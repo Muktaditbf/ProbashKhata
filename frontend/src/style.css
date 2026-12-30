@@ -394,7 +394,8 @@ textarea {
   padding-top: 10px;
 }
 .data,
-.line {
+.line,
+.source {
   padding: 13px 10px;
   border-bottom: 1px solid var(--line);
 }
@@ -616,3 +617,29 @@ input.file[type="file"] {
   clip-path: inset(50%);
 }
 .lang button {min-height:44px}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 14px;
+  padding-block: 4px;
+}
+.source small {
+  flex: 1 1 210px;
+}
+.data:has(+ .source) {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.warn small {
+  color: inherit;
+}
+ul {
+  margin: 12px 0;
+  padding-left: 24px;
+}
+li {
+  margin: 8px 0;
+}
