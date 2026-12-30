@@ -1,0 +1,17 @@
+.venv/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.env*
+*.sqlite*
+*.log
+.DS_Store
+.tessdata/
+*.bundle
+.worktrees/
+*.local
+*.local.*
+test-results/
+uploads/
+playwright-report/
