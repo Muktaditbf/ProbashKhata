@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
+from threading import BoundedSemaphore
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -10,10 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from .accounts import router
+from .accounts import router, throttle
 from .database import Database, production
 from .documents import DocumentError
 from .reader import read_file
+from .receipts import receipt
 from .engine import Check, Budget, analyze, budget
 from .evidence import Confirmation, compare_basic, findings, payslip
 from .finance import FinancedBudget, project
@@ -21,6 +23,7 @@ from .finance import FinancedBudget, project
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend" / "dist"
 LIMIT = 5 * 1024 * 1024
+UPLOADS = BoundedSemaphore(2)
 
 
 @asynccontextmanager
@@ -34,7 +37,7 @@ async def lifespan(app):
         raise RuntimeError("Set PK_ORIGIN to the public HTTPS origin without trailing slash")
     app.state.origin = origin
     app.state.db = Database.configured()
-    await run_in_threadpool(app.state.db.migrate)
+    await run_in_threadpool(app.state.db.verify_runtime if production() else app.state.db.migrate)
     yield
 
 
@@ -64,13 +67,16 @@ async def secure(request: Request, call_next):
         if path.startswith(("/api/auth/", "/api/cases")) and headers.get("x-pk") != "1":
             return JSONResponse({"detail": "request_header_required"}, 403)
         if path != "/api/read":
-            length = headers.get("content-length", "")
-            if not length.isdigit() or len(length) > 10:
+            length = headers.get("content-length", "0" if request.method == "DELETE" else "")
+            if not length.isascii() or not length.isdigit() or len(length) > 10:
                 return JSONResponse({"detail": "length_required"}, 411)
             if int(length) > 512 * 1024:
                 return JSONResponse({"detail": "limit"}, 413)
+            if int(length) and headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                return JSONResponse({"detail": "json_required"}, 415)
     response = await call_next(request)
     response.headers.update({
+        "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store",
         "X-Frame-Options": "DENY",
@@ -104,15 +110,23 @@ def calculate_schedule(data: FinancedBudget):
     return project(data)
 
 
-class SlipRequest(BaseModel):
+class DocumentText(BaseModel):
     pages: list[str] = Field(min_length=1, max_length=5)
-    check: Confirmation | None = None
 
     @model_validator(mode="after")
     def check_pages(self):
         if not 0 < sum(map(len, self.pages)) <= 16000:
             raise ValueError("invalid_pages")
         return self
+
+
+class SlipRequest(DocumentText):
+    check: Confirmation | None = None
+
+
+@app.post("/api/receipt")
+def review_receipt(data: DocumentText):
+    return receipt(data.pages)
 
 
 @app.post("/api/payslip")
@@ -123,20 +137,26 @@ def review_slip(data: SlipRequest):
 
 def extract(raw):
     try:
-        pages = read_file(raw)
-        return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages)}
+        pages, quality = read_file(raw)
+        return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages), "quality": quality}
     except DocumentError as error:
         raise HTTPException(error.status, error.detail) from error
 
 
 @app.post("/api/read")
 async def read(request: Request):
-    buf = bytearray()
-    async for chunk in request.stream():
-        if len(buf) + len(chunk) > LIMIT:
-            raise HTTPException(413, "limit")
-        buf.extend(chunk)
-    return await run_in_threadpool(extract, bytes(buf))
+    if not UPLOADS.acquire(blocking=False):
+        raise HTTPException(429, "busy")
+    try:
+        await run_in_threadpool(throttle, request.app.state.db, request, "upload", 12)
+        buf = bytearray()
+        async for chunk in request.stream():
+            if len(buf) + len(chunk) > LIMIT:
+                raise HTTPException(413, "limit")
+            buf.extend(chunk)
+        return await run_in_threadpool(extract, bytes(buf))
+    finally:
+        UPLOADS.release()
 
 
 @app.get("/docs")

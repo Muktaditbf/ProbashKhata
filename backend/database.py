@@ -52,6 +52,22 @@ class Database:
         finally:
             db.close()
 
+    def verify_runtime(self):
+        with self.transaction() as execute:
+            if self.postgres:
+                privileged = execute(
+                    "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication "
+                    "OR rolbypassrls OR has_schema_privilege(current_user,'public','CREATE') "
+                    "FROM pg_roles WHERE rolname=current_user"
+                ).fetchone()
+                if not privileged or privileged[0]:
+                    raise RuntimeError("Use a non-privileged runtime database role")
+            installed = {row[0] for row in execute("SELECT name FROM migrations")}
+            if installed != {p.name for p in MIGRATIONS.glob("*.sql")}:
+                raise RuntimeError("Database and application versions differ")
+            for table in ("accounts", "sessions", "cases", "auth_limits"):
+                execute("SELECT 1 FROM " + table + " LIMIT 1")
+
     def migrate(self):
         with self.transaction(write=True) as execute:
             if self.postgres:

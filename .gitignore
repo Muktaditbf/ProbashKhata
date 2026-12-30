@@ -15,3 +15,4 @@ __pycache__/
 test-results/
 uploads/
 playwright-report/
+backend/agencies.candidate.json

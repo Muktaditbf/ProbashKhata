@@ -27,7 +27,7 @@ def read_file(raw):
         message = json.loads(result.stdout)
         if "status" in message:
             raise DocumentError(message["status"], message["detail"])
-        return message["pages"]
+        return message["pages"], message["quality"]
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as error:
         raise DocumentError(422, "unreadable") from error
     finally:
@@ -42,6 +42,8 @@ if __name__ == "__main__":
             cap = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
             resource.setrlimit(kind, (cap, cap))
     try:
-        print(json.dumps({"pages": extract_pages(sys.stdin.buffer.read())}))
+        quality = []
+        pages = extract_pages(sys.stdin.buffer.read(), quality)
+        print(json.dumps(dict(pages=pages, quality=quality)))
     except DocumentError as error:
         print(json.dumps({"status": error.status, "detail": error.detail}))

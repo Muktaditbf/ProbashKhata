@@ -530,6 +530,42 @@
         }
       }
     },
+    "/api/receipt": {
+      "post": {
+        "summary": "Review Receipt",
+        "operationId": "review_receipt_api_receipt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/payslip": {
       "post": {
         "summary": "Review Slip",
@@ -922,6 +958,24 @@
           "username"
         ],
         "title": "Credentials"
+      },
+      "DocumentText": {
+        "properties": {
+          "pages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages"
+        ],
+        "title": "DocumentText"
       },
       "FinancedBudget": {
         "properties": {

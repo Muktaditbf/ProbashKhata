@@ -106,9 +106,9 @@ def verify(password, stored):
         raise HTTPException(401, "invalid_credentials")
 
 
-def throttle(db, request):
+def throttle(db, request, group="auth", limit=20):
     now = int(time.time())
-    bucket = digest(request.client.host if request.client else "local")
+    bucket = digest(group + ":" + (request.client.host if request.client else "local"))
     with db.transaction(write=True) as sql:
         sql("DELETE FROM auth_limits WHERE expires<=?", (now,))
         count = sql(
@@ -116,7 +116,7 @@ def throttle(db, request):
             "ON CONFLICT(bucket) DO UPDATE SET attempts=auth_limits.attempts+1 "
             "RETURNING attempts", (bucket, now + 300),
         ).fetchone()[0]
-    if count > 20:
+    if count > limit:
         raise HTTPException(429, "try_later")
 
 

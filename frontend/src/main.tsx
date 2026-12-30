@@ -34,6 +34,14 @@ import {
 import Cases, { type Snapshot, type RecordKey } from "./Cases";
 import Payslip from "./Payslip";
 import { financing } from "./schedule.js";
+import {
+  Compare,
+  ReceiptImport,
+  ReadQuality,
+  type Terms,
+  type Quality,
+} from "./Review";
+import { spokenCost } from "./spoken.js";
 import "./style.css";
 
 type Anchor = { page: number; kind: string; quote: string };
@@ -43,6 +51,16 @@ type Report = {
   sample: boolean;
   license: boolean;
   agencyStatus: string;
+  directory: {
+    checked: string;
+    validity: string | null;
+    url: string;
+    stale: boolean;
+  } | null;
+  fee: { limit: number; pages: number[]; clause: string } | null;
+  alternatives: Row[];
+  terms: Terms;
+  counts: Record<string, number>;
   company: string | null;
   status: string;
   pay: number | null;
@@ -157,6 +175,10 @@ function App() {
     version = useRef(0),
     sums = useRef(0),
     opened = useRef(false);
+  const [quality, setQuality] = state<{ offer?: Quality; contract?: Quality }>(
+    {},
+  );
+  const [suggestion, suggest] = state<number | null>(null);
   const [date, setDate] = state(""),
     [amount, setAmount] = state(""),
     [rc, setRc] = state(false);
@@ -226,6 +248,7 @@ function App() {
     confirm(false);
   }
   function clearDerived() {
+    suggest(null);
     version.current++;
     sums.current++;
     setMonth("");
@@ -274,6 +297,7 @@ function App() {
     sums.current++;
     bump((g) => g + 1);
     setAnchors({});
+    setQuality({});
     setActive(null);
     setLoan("");
     setBorrowed("");
@@ -360,6 +384,10 @@ function App() {
       const text = doc.text.replace(/\r\n?/g, "\n");
       if (now !== version.current) return;
       clearDerived();
+      setQuality((prev) => ({
+        ...prev,
+        [second ? "contract" : "offer"]: doc.quality,
+      }));
       setAnchors((prev) => ({
         ...prev,
         [second ? "contract" : "offer"]: doc.findings,
@@ -425,7 +453,9 @@ function App() {
       en,
       (text) => {
         clearDerived();
+        setQuality((prev) => ({ ...prev, offer: [] }));
         setAnchors((a) => ({ ...a, offer: [] }));
+        suggest(spokenCost(text));
         setOffer((s) => (s + " " + text).trim());
         error([
           "যা শোনা গেছে তা নিচে লেখা হয়েছে। মিলিয়ে নিন।",
@@ -536,6 +566,24 @@ function App() {
       "আবাসনের ব্যবস্থা আছে। খরচ জেনে নিন।",
       "Housing provided. Ask about charges.",
     ),
+    paid_housing: t("থাকার খরচ কর্মীর", "Worker pays for housing"),
+    fixed_overtime: t(
+      "ওভারটাইম নিশ্চিত বলা হয়েছে",
+      "Overtime described as guaranteed",
+    ),
+    medical: t("চিকিৎসার খরচ কত জানতে চান", "Ask how much medical care costs"),
+    return_ticket: t(
+      "ফেরার টিকিটের খরচ জানতে চান",
+      "Ask about return ticket costs",
+    ),
+    probation: t(
+      "পরীক্ষাকালে বেতন ও সময় জেনে নিন",
+      "Confirm pay and probation length",
+    ),
+    termination: t(
+      "নোটিশ ছাড়া চাকরি শেষ করার শর্ত জেনে নিন",
+      "Ask about termination without notice",
+    ),
     overtime: t("ওভারটাইম নিশ্চিত নয়", "Overtime is not guaranteed"),
     passport: t(
       "পাসপোর্ট রাখার শর্ত যাচাই করুন",
@@ -547,6 +595,7 @@ function App() {
   };
   function pageNote(a: Anchor, i: number) {
     const labels: Record<string, string> = {
+      leave_year: t("বার্ষিক ছুটি", "Annual leave"),
       hours_day: t("দৈনিক ঘণ্টা", "Hours/day"),
       hours_week: t("সাপ্তাহিক ঘণ্টা", "Hours/week"),
       months: t("মাস", "Months"),
@@ -1042,6 +1091,30 @@ function App() {
                       : t("মুখে বলুন", "Dictate")}
                   </button>
                 </div>
+                {suggestion !== null && (
+                  <div className="info">
+                    {t(
+                      "এটা কি যাওয়ার মোট খরচ?",
+                      "Is this your total migration cost?",
+                    )}{" "}
+                    {tk(suggestion)}
+                    <div className="row">
+                      <button
+                        onClick={() => {
+                          setMoney({ ...money, cost: String(suggestion) });
+                          suggest(null);
+                          go("budget");
+                        }}
+                      >
+                        {t("হিসাবে নিন", "Use in budget")}
+                      </button>
+                      <button onClick={() => suggest(null)}>
+                        {t("বাদ দিন", "Dismiss")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <ReadQuality t={t} quality={quality.offer} />
                 <label className="field">
                   {t("বিজ্ঞাপন বা অফারের লেখা", "Advert or offer text")}
                   <textarea
@@ -1051,6 +1124,7 @@ function App() {
                     maxLength={16000}
                     onChange={(e) => {
                       clearDerived();
+                      setQuality((prev) => ({ ...prev, offer: [] }));
                       setAnchors((a) => ({ ...a, offer: [] }));
                       setOffer(e.target.value);
                     }}
@@ -1072,6 +1146,7 @@ function App() {
                   </button>
                 ) : (
                   <>
+                    <ReadQuality t={t} quality={quality.contract} />
                     <label className="field">
                       {t("চুক্তির লেখা", "Contract text")}
                       <textarea
@@ -1081,6 +1156,7 @@ function App() {
                         maxLength={16000}
                         onChange={(e) => {
                           clearDerived();
+                          setQuality((prev) => ({ ...prev, contract: [] }));
                           setAnchors((a) => ({ ...a, contract: [] }));
                           setContract(e.target.value);
                         }}
@@ -1110,10 +1186,9 @@ function App() {
                   <small>
                     {r.sample
                       ? demo
-                      : t(
-                          "সীমিত সরকারি তথ্য • ৩১ ডিসেম্বর ২০২৬",
-                          "Limited snapshot • 31 Dec 2026",
-                        )}
+                      : t("সরকারি তালিকার কপি", "Registry snapshot") +
+                        " · " +
+                        r.directory?.checked}
                   </small>
                   <button onClick={() => action("offer")}>
                     <PencilLine />
@@ -1169,6 +1244,19 @@ function App() {
                     <b>${n(r.cross[2])}</b>
                   </div>
                 )}
+                {r.alternatives.length > 1 && (
+                  <div className="info">
+                    {t(
+                      "একই অঙ্ক একাধিক পদের পাশে আছে",
+                      "Several jobs list this amount",
+                    )}
+                    {r.alternatives.map(([company, role, amount]) => (
+                      <p key={company}>
+                        {company} · {role} · USD {n(amount)}
+                      </p>
+                    ))}
+                  </div>
+                )}
                 {r.url && (
                   <p>
                     <a href={r.url} target="_blank" rel="noreferrer">
@@ -1201,25 +1289,65 @@ function App() {
                     {anchors.contract?.map(pageNote)}
                   </>
                 )}
+                {contract && (
+                  <Compare terms={r.terms} counts={r.counts} t={t} n={n} />
+                )}
                 <h3>{t("টাকা দেওয়ার আগে", "Before you pay")}</h3>
                 {r.clauses.filter(isPayment).map(clauseLine)}
                 <p>
-                  {r.agencyStatus === "conflict"
-                    ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch")
-                    : r.agencyStatus === "expired"
-                      ? t("তালিকাভুক্ত মেয়াদ শেষ", "Listed validity has ended")
-                      : r.license
-                        ? r.company +
-                          " · " +
-                          r.rl +
-                          " · " +
-                          t("তালিকায় সক্রিয়", "Listed active") +
-                          (r.sample ? "" : " · 31/05/2028")
-                        : t(
-                            "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                            "Agency licence unverified.",
-                          )}
+                  {r.agencyStatus === "cancelled"
+                    ? t("তালিকায় বাতিল", "Listed as cancelled")
+                    : r.agencyStatus === "suspended"
+                      ? t("তালিকায় স্থগিত", "Listed as suspended")
+                      : r.agencyStatus === "server_locked"
+                        ? t("তালিকায় লক করা আছে", "Directory entry locked")
+                        : r.agencyStatus === "conflict"
+                          ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch")
+                          : r.agencyStatus === "expired"
+                            ? t(
+                                "তালিকাভুক্ত মেয়াদ শেষ",
+                                "Listed validity has ended",
+                              )
+                            : r.license
+                              ? r.company +
+                                " · " +
+                                r.rl +
+                                " · " +
+                                t("তালিকায় সক্রিয়", "Listed active") +
+                                (r.directory?.validity
+                                  ? " · " + r.directory.validity
+                                  : "")
+                              : t(
+                                  "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                                  "Agency licence unverified.",
+                                )}
                 </p>
+                {r.directory && (
+                  <p>
+                    <a href={r.directory.url} target="_blank" rel="noreferrer">
+                      RAIMS ↗
+                    </a>{" "}
+                    · {t("তথ্য নেওয়া হয়েছে", "Snapshot")} {r.directory.checked}
+                    {r.directory.stale &&
+                      t(
+                        " · মেয়াদ ও অবস্থা আবার যাচাই করুন",
+                        " · Recheck the current licence status",
+                      )}
+                  </p>
+                )}
+                {r.fee && r.url && (
+                  <div className="info">
+                    {t(
+                      "এই অনুমতিতে ভিসা ও ফ্লাইট নিশ্চিত হলে এজেন্সি চেক, ব্যাংক ড্রাফট বা পে-অর্ডারে নিতে পারে সর্বোচ্চ",
+                      "Under this permission, after visa and flight confirmation the agency may collect by cheque, bank draft or pay order up to",
+                    )}{" "}
+                    {tk(r.fee.limit)}.{" "}
+                    <a href={r.url} target="_blank" rel="noreferrer">
+                      {t("ধারা", "Clause")} {r.fee.clause} · {t("পৃষ্ঠা", "p.")}{" "}
+                      {r.fee.pages.join("–")} ↗
+                    </a>
+                  </div>
+                )}
                 <aside>
                   <TriangleAlert />
                   <div>
@@ -1350,6 +1478,19 @@ function App() {
                     )}
                   </small>
                 </details>
+                {r?.fee && (
+                  <p className="info">
+                    {t(
+                      "এই অনুমতিতে এজেন্সির আদায়ের সীমা",
+                      "Agency collection limit in this permission",
+                    )}{" "}
+                    {tk(r.fee.limit)}.{" "}
+                    {t(
+                      "ব্যক্তিগত বাজেটের হিসাব আলাদা।",
+                      "Personal budgeting is separate.",
+                    )}
+                  </p>
+                )}
                 <button className="button primary" onClick={() => recalc()}>
                   <Calculator />
                   {t("হিসাব করুন", "Calculate")}
@@ -1439,10 +1580,28 @@ function App() {
                   )}
                 </p>
                 <h3>{t("টাকা দিয়েছি", "Payments made")}</h3>
+                <ReceiptImport
+                  key={generation}
+                  api={api}
+                  t={t}
+                  apply={(title, value) => {
+                    if (
+                      (date || amount) &&
+                      !window.confirm(
+                        t("ফর্মের তথ্য বদলাবেন?", "Replace the payment form?"),
+                      )
+                    )
+                      return;
+                    setDate(title);
+                    setAmount(value);
+                    setRc(true);
+                  }}
+                />
                 <div className="grid">
                   <label className="field">
                     {t("তারিখ ও খাত", "Date and purpose")}
                     <input
+                      maxLength={250}
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
                     />
@@ -1461,12 +1620,19 @@ function App() {
                   <button
                     className="button outline"
                     onClick={() => {
-                      if (!date.trim() || !(Number(amount) > 0))
+                      if (
+                        !date.trim() ||
+                        payments.length >= 200 ||
+                        !(Number(amount) > 0) ||
+                        Number(amount) > 1e10
+                      )
                         return error(invalid);
                       if (
                         payments.some(
                           (p) =>
-                            p.amount === Number(amount) && date === p.title,
+                            p.amount === Number(amount) &&
+                            date.trim().toLowerCase() ===
+                              p.title.trim().toLowerCase(),
                         ) &&
                         !window.confirm(
                           t(
@@ -1480,7 +1646,7 @@ function App() {
                         ...payments,
                         {
                           amount: Number(amount),
-                          title: date,
+                          title: date.trim(),
                           receipt: rc,
                           include: true,
                         },
@@ -1515,6 +1681,14 @@ function App() {
                   {t("মোট", "Total")} {tk(total)} ·{" "}
                   {t("রসিদ নেই", "No receipt")} {tk(noReceipt)}
                 </p>
+                {!!money.cost && (
+                  <p>
+                    {+money.cost >= total
+                      ? t("বাজেট বাকি", "Remaining budget")
+                      : t("বাজেট ছাড়িয়েছে", "Over budget")}{" "}
+                    {tk(Math.abs(+money.cost - total))}
+                  </p>
+                )}
                 <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
                 <Payslip
                   key={generation}
@@ -1728,8 +1902,8 @@ function App() {
                 </aside>
                 <p>
                   {t(
-                    "এই পরীক্ষায় একটি অনুমতির দুটি সারি ও একটি লাইসেন্সের সংরক্ষিত তথ্য আছে। সব চাকরি এতে নেই।",
-                    "Pilot coverage is two rows from one permission and one licence snapshot.",
+                    "এখানে দুটি অনুমতির সাতটি চাকরির সারি ও এজেন্সি তালিকার সংরক্ষিত তথ্য আছে। সব চাকরি এতে নেই।",
+                    "Coverage includes seven job rows from two permissions and a dated agency directory.",
                   )}
                 </p>
                 <button className="button primary" onClick={trySample}>

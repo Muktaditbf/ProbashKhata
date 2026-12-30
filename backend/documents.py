@@ -21,7 +21,22 @@ class DocumentError(Exception):
         self.detail = detail
 
 
-def ocr(img):
+def parse_words(tsv, scores):
+    lines = {}
+    for raw in tsv.splitlines()[1:]:
+        cols = raw.split("\t", 11)
+        if len(cols) != 12 or cols[0] != "5" or not cols[11].strip():
+            continue
+        key = tuple(cols[2:5])
+        word = cols[11].strip()
+        lines.setdefault(key, []).append(word)
+        confidence = float(cols[10])
+        if 0 <= confidence <= 100:
+            scores.append((word, round(confidence, 1)))
+    return "\n".join(" ".join(line) for line in lines.values())
+
+
+def ocr(img, scores):
     binary = shutil.which("tesseract") or os.getenv("TESSERACT_CMD")
     if not binary:
         raise DocumentError(503, "ocr_unavailable")
@@ -35,16 +50,20 @@ def ocr(img):
         # Container images may install language packs in the OS data directory.
         langs = os.environ.get("PK_OCR_LANGS", "eng")
         args.extend(["-l", langs])
-    return (
-        subprocess.run(
-            args, input=file.getvalue(), capture_output=True, timeout=18, check=True
-        )
-        .stdout.decode("utf-8")
-        .strip()
-    )
+    args.extend(["-c", "tessedit_create_tsv=1"])
+    result = subprocess.run(args, input=file.getvalue(), capture_output=True, timeout=18, check=True)
+    return parse_words(result.stdout.decode("utf8"), scores)
 
 
-def extract_pages(raw):
+def extract_pages(raw, metadata=None):
+    def scan(img, number):
+        scores = []
+        text = ocr(img, scores)
+        if metadata is not None:
+            metadata.append(dict(page=number, method="ocr", words=len(scores),
+                                 review=[dict(word=w, score=s) for w, s in scores if s < 70][:24]))
+        return text
+
     if not guard.acquire(blocking=False):
         raise DocumentError(429, "busy")
     try:
@@ -65,13 +84,15 @@ def extract_pages(raw):
                         w, h = pg.get_size()
                         if not 0 < max(w, h) < 10000:
                             raise ValueError()
-                        text = ocr(pg.render(scale=min(2, 1800 / max(w, h))).to_pil())
+                        text = scan(pg.render(scale=min(2, 1800 / max(w, h))).to_pil(), i+1)
+                elif metadata is not None:
+                    metadata.append(dict(page=i+1, method="text", review=[]))
                 items.append(text.strip())
         else:
             with Image.open(BytesIO(raw), formats=("JPEG", "PNG")) as img:
                 if img.width * img.height > 16000000:
                     raise ValueError()
-                items = [ocr(img)]
+                items = [scan(img, 1)]
         result = "\n\n".join(items)
         if not result.strip() or len(result) > 16000:
             raise DocumentError(422, "review_text")

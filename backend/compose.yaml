@@ -13,8 +13,8 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
-  app:
-    build:
+  migrate:
+    build: &build
       context: ..
       dockerfile: backend/Dockerfile
     depends_on:
@@ -22,10 +22,24 @@ services:
         condition: service_healthy
     environment:
       PK_DATABASE_URL: postgresql://probash:${PK_DB_PASSWORD}@postgres:5432/probash
+      PK_APP_PASSWORD: ${PK_APP_PASSWORD:?Use a separate random 32-128 character alphanumeric password}
+    command: ["python", "-m", "backend.provision"]
+    healthcheck:
+      disable: true
+    restart: "no"
+  app:
+    build: *build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PK_DATABASE_URL: postgresql://pk_runtime:${PK_APP_PASSWORD}@postgres:5432/probash
       PK_ORIGIN: ${PK_ORIGIN:?Set the public https origin}
     ports:
       - "127.0.0.1:8000:8000"
     read_only: true
+    mem_limit: 1536m
+    pids_limit: 160
     tmpfs:
       - /tmp:size=128m,mode=1777
     cap_drop: [ALL]

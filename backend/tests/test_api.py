@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import secrets
+from urllib.parse import urlsplit, urlencode
 from tempfile import TemporaryDirectory
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -48,8 +50,21 @@ class API(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        url = os.environ.get("PK_TEST_POSTGRES_URL", "")
+        if url:
+            import psycopg
+            from psycopg import sql
+            parts = urlsplit(url)
+            if (parts.hostname not in {"localhost", "127.0.0.1"}
+                    or parts.path != "/pk_test" or parts.query or parts.fragment):
+                raise ValueError("Use a dedicated loopback pk_test database")
+            schema = "test_" + secrets.token_hex(12)
+            conn = self.enterContext(psycopg.connect(url, autocommit=True))
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            self.addCleanup(conn.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+            url += "?" + urlencode({"options": "-csearch_path=" + schema})
         self.enterContext(patch.dict(os.environ, {
-            "PK_ENV": "local", "PK_DATABASE_URL": "", "PK_ORIGIN": "",
+            "PK_ENV": "local", "PK_DATABASE_URL": url, "PK_ORIGIN": "",
             "PK_SQLITE": str(Path(temp.name) / "test.sqlite3"),
         }))
         if os.environ.get("PK_TEST_POLL"):
@@ -129,7 +144,7 @@ class API(IsolatedAsyncioTestCase):
         self.assertEqual(status, 422)
         self.assertNotIn("secret", str(body))
         self.assertEqual((await call(*post, **{"content-length": "600000"}))[0], 413)
-        with patch.dict(os.environ, PK_ENV="production"):
+        with patch.dict(os.environ, PK_ENV="production", PK_DATABASE_URL=""):
             with self.assertRaises(RuntimeError):
                 Database.configured()
         with patch("backend.accounts.encode", return_value="fake"):
@@ -164,3 +179,32 @@ class API(IsolatedAsyncioTestCase):
         self.assertEqual((await call("POST", "/api/check", request))[0], 200)
         with app.state.db.transaction() as sql:
             self.assertEqual(sql("SELECT count(*) FROM cases").fetchone()[0], 0)
+
+    async def test_concurrent_update_keeps_one_version(self):
+        token = await self.register()
+        _, saved, _ = await call("POST", "/api/cases", {"title": "Original"}, token)
+        path = "/api/cases/" + saved["id"]
+        results = await asyncio.gather(*[
+            call("PUT", path+"?revision=1", {"title": title}, token) for title in ("A", "B")
+        ])
+        self.assertEqual(sorted(r[0] for r in results), [200, 409])
+        self.assertEqual((await call("GET", path, cookie=token))[1]["revision"], 2)
+
+    async def test_receipt_does_not_create_payment(self):
+        status, result, _ = await call("POST", "/api/receipt", {"pages": ["Paid: BDT 500"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["fields"]["amount"]["value"], "500.0")
+        with app.state.db.transaction() as sql:
+            self.assertEqual(sql("SELECT count(*) FROM cases").fetchone()[0], 0)
+
+    async def test_bounded_upload_and_media_type(self):
+        status, _, _ = await call("POST", "/api/check", {"offer": "sample"},
+                                  **{"content-type":"text/plain"})
+        self.assertEqual(status, 415)
+        status, _, _ = await call("POST", "/api/read", b"z" * (5 * 1024**2 + 1))
+        self.assertEqual(status, 413)
+        with patch("backend.main.extract", return_value={"text": "synthetic"}):
+            for _ in range(11):
+                self.assertEqual((await call("POST", "/api/read", b"data"))[0], 200)
+            self.assertEqual((await call("POST", "/api/read", b"data"))[0], 429)
+        self.assertEqual((await call("POST", "/api/auth/register", self.creds))[0], 201)

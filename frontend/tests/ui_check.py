@@ -183,7 +183,7 @@ def u2_dictate(p):
     mic.click()
     p.evaluate(say, "five lakh")
     p.evaluate("session.onend()")
-    p.locator("[role=status]").wait_for()
+    p.locator("main [role=status]").wait_for()
     assert p.locator("#offer-text").input_value() == "five lakh"
     mic.click()
     mic.click()

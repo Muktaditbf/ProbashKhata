@@ -13,6 +13,8 @@ TERMS = {
     "food": r"free food|food (?:is )?free|খাবার ফ্রি|الطعام مجاني",
     "paid_food": r"food at employee['’]s expense|খাবার নিজের খরচে|الطعام على نفقة العامل",
     "housing": r"accommodation provided|আবাসনের ব্যবস্থা আছে|السكن متوفر",
+    "paid_housing": r"accommodation at employee['’]s expense|আবাসন নিজের খরচে|السكن على نفقة العامل",
+    "fixed_overtime": r"guaranteed overtime|ওভারটাইম নিশ্চিত|العمل الإضافي مضمون",
     "overtime": r"overtime subject to availability|ওভারটাইম অনিশ্চিত|العمل الإضافي حسب الحاجة",
 }
 PERIODS = {
@@ -24,6 +26,7 @@ PERIODS = {
         168, r"(?:working hours: *)?(\d{1,3}) hours? ?(?:/ ?|per )week",
         r"সাপ্তাহিক (\d{1,3}) ঘণ্টা", r"ساعات العمل: *(\d{1,3}) ساعة أسبوعيا",
     ),
+    "leave_year": (365, r"annual leave: *(\d{1,3}) days?", r"বার্ষিক ছুটি: *(\d{1,3}) দিন", r"الإجازة السنوية: *(\d{1,3}) يوما"),
     "months": (600, r"(\d{1,3}) months?", r"(\d{1,3}) মাস", r"مدة العقد: *(\d{1,3}) شهرا"),
 }
 
@@ -104,3 +107,37 @@ def compare_basic(slip, check: Confirmation):
         else:
             ask = True
     return dict(change=change, ask_deductions=ask)
+
+
+def compare_terms(offer, contract, same_job):
+    """Compare like units only and keep the original claims available for review."""
+    groups = {
+        "hours": {"hours_day", "hours_week"},
+        "months": {"months"},
+        "leave": {"leave_year"},
+        "food": {"food", "paid_food"},
+        "housing": {"housing", "paid_housing"},
+        "overtime": {"overtime", "fixed_overtime"},
+    }
+    result = {}
+    counts = dict(matched=0, mismatch=0, missing=0, unverified=0)
+    for field, kinds in groups.items():
+        before, after = ([item for item in rows if item["kind"] in kinds]
+                         for rows in (offer, contract))
+        first, second = ({(item["kind"], item.get("value")) for item in rows}
+                         for rows in (before, after))
+        status = "unverified"
+        if not first or not second:
+            status = "missing"
+        elif same_job and len(first) == len(second) == 1:
+            if first == second:
+                status = "matched"
+            elif field != "hours" or before[0]["kind"] == after[0]["kind"]:
+                status = "mismatch"
+        counts[status] += 1
+        result[field] = {
+            "status": status,
+            "offer": list(dict.fromkeys(item["quote"] for item in before)),
+            "contract": list(dict.fromkeys(item["quote"] for item in after)),
+        }
+    return result, counts
