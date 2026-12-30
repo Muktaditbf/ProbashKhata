@@ -71,7 +71,7 @@ class API(IsolatedAsyncioTestCase):
     async def test_case_isolation_and_revision(self):
         a, b = await self.register(), await self.register("two")
         case = dict(title="কাজ", offer="Basic USD 300/month", draft="My draft",
-                    payments=[dict(amount=900, receipt=True, title="Medical")])
+                    payments=[dict(amount=900, receipt=True, title="Medical", include=False)])
         self.assertEqual((await call("POST", "/api/cases", case, b))[0], 409)
         status, saved, _ = await call("POST", "/api/cases", case, a)
         self.assertEqual(status, 201)
@@ -146,3 +146,21 @@ class API(IsolatedAsyncioTestCase):
         result = await call("POST", "/api/budget/schedule", plan(interest=500, fee=50))
         self.assertEqual(result[1]["balance"], -133200)
         self.assertEqual((await call("POST", "/api/budget/schedule", plan(borrowed=1)))[0], 422)
+
+    async def test_production_origins(self):
+        app.state.origin = "https://service.example"
+        post = ("POST", "/api/auth/register", self.creds)
+        with patch.dict(os.environ, PK_ENV="production"):
+            self.assertEqual((await call(*post))[0], 400)
+            bad = await call(*post, host="service.example", origin="https://other.example")
+            self.assertEqual(bad[0], 403)
+            ok = await call(*post, host="service.example", origin=app.state.origin)
+            self.assertEqual(ok[0], 201)
+            self.assertIn("__Host-pk=", ok[2])
+            self.assertIn("Secure", ok[2])
+
+    async def test_private_input_is_not_saved_as_a_side_effect(self):
+        request = {"offer": "basic USD 300/month", "contract": "Free food"}
+        self.assertEqual((await call("POST", "/api/check", request))[0], 200)
+        with app.state.db.transaction() as sql:
+            self.assertEqual(sql("SELECT count(*) FROM cases").fetchone()[0], 0)

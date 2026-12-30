@@ -211,7 +211,7 @@ def records(p):
     sample(p)
     language(p, True)
     p.locator(".space button").last.click()
-    p.locator("fieldset").first.wait_for()
+    p.locator("input[name=month]").first.wait_for()
 
 
 def fill_slip(p, base, cut, extra):

@@ -12,7 +12,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .accounts import router
 from .database import Database, production
-from .documents import DocumentError, extract_pages
+from .documents import DocumentError
+from .reader import read_file
 from .engine import Check, Budget, analyze, budget
 from .evidence import Confirmation, compare_basic, findings, payslip
 from .finance import FinancedBudget, project
@@ -122,7 +123,7 @@ def review_slip(data: SlipRequest):
 
 def extract(raw):
     try:
-        pages = extract_pages(raw)
+        pages = read_file(raw)
         return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages)}
     except DocumentError as error:
         raise HTTPException(error.status, error.detail) from error

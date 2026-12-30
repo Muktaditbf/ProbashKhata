@@ -1,10 +1,427 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "FastAPI",
+    "title": "ProbashKhata",
     "version": "0.1.0"
   },
   "paths": {
+    "/api/auth/register": {
+      "post": {
+        "summary": "Register",
+        "operationId": "register_api_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Login",
+        "operationId": "login_api_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Me",
+        "operationId": "me_api_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/account": {
+      "delete": {
+        "summary": "Manage Account",
+        "operationId": "manage_account_api_auth_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChangePassword"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Password"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "summary": "Manage Account",
+        "operationId": "manage_account_api_auth_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChangePassword"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Password"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases": {
+      "get": {
+        "summary": "List Cases",
+        "operationId": "list_cases_api_cases_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Case",
+        "operationId": "create_case_api_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{key}": {
+      "get": {
+        "summary": "Load Case",
+        "operationId": "load_case_api_cases__key__get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Modify Case",
+        "operationId": "modify_case_api_cases__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CaseData"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Modify Case",
+        "operationId": "modify_case_api_cases__key__put",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CaseData"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/check": {
       "post": {
         "summary": "Check",
@@ -50,6 +467,78 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Budget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/schedule": {
+      "post": {
+        "summary": "Calculate Schedule",
+        "operationId": "calculate_schedule_api_budget_schedule_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinancedBudget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payslip": {
+      "post": {
+        "summary": "Review Slip",
+        "operationId": "review_slip_api_payslip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlipRequest"
               }
             }
           },
@@ -211,6 +700,132 @@
         ],
         "title": "Budget"
       },
+      "CaseData": {
+        "properties": {
+          "slip": {
+            "$ref": "#/components/schemas/Slip"
+          },
+          "month": {
+            "type": "string",
+            "enum": [
+              "",
+              "part",
+              "full"
+            ],
+            "title": "Month",
+            "default": ""
+          },
+          "omitted": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "offer",
+                "contract",
+                "check",
+                "slip"
+              ]
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Omitted"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title"
+          },
+          "offer": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Offer",
+            "default": ""
+          },
+          "contract": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Contract",
+            "default": ""
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/Payment"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Payments"
+          },
+          "draft": {
+            "type": "string",
+            "maxLength": 50000,
+            "title": "Draft",
+            "default": ""
+          },
+          "income": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Income",
+            "default": ""
+          },
+          "money": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "payslip": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Payslip",
+            "default": ""
+          },
+          "borrowed": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Borrowed",
+            "default": ""
+          },
+          "loan": {
+            "type": "string",
+            "maxLength": 24000,
+            "title": "Loan",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "CaseData"
+      },
+      "ChangePassword": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "format": "password",
+            "title": "New Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "new_password"
+        ],
+        "title": "ChangePassword"
+      },
       "Check": {
         "properties": {
           "offer": {
@@ -232,6 +847,208 @@
         ],
         "title": "Check"
       },
+      "Confirmation": {
+        "properties": {
+          "same_job": {
+            "type": "boolean",
+            "title": "Same Job"
+          },
+          "full_month": {
+            "type": "boolean",
+            "title": "Full Month"
+          },
+          "no_absence": {
+            "type": "boolean",
+            "title": "No Absence"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "monthly_basic": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Monthly Basic"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "SAR",
+              "BDT"
+            ],
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "same_job",
+          "full_month",
+          "no_absence",
+          "confirmed",
+          "monthly_basic",
+          "currency"
+        ],
+        "title": "Confirmation"
+      },
+      "Credentials": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{2,39}$",
+            "title": "Username"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "username"
+        ],
+        "title": "Credentials"
+      },
+      "FinancedBudget": {
+        "properties": {
+          "wage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Wage"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cost"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rate"
+          },
+          "living": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Living"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Family"
+          },
+          "months": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Months"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Extra",
+            "default": "0"
+          },
+          "borrowed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Borrowed"
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/Instalment"
+            },
+            "type": "array",
+            "maxItems": 600,
+            "minItems": 1,
+            "title": "Schedule"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wage",
+          "cost",
+          "rate",
+          "living",
+          "family",
+          "months",
+          "borrowed",
+          "schedule"
+        ],
+        "title": "FinancedBudget",
+        "description": "Cost includes the borrowed principal. Schedule charges are additional."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -244,6 +1061,220 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Instalment": {
+        "properties": {
+          "month": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Month"
+          },
+          "principal": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Principal"
+          },
+          "interest": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Interest"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fee"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "principal",
+          "interest",
+          "fee"
+        ],
+        "title": "Instalment"
+      },
+      "Money": {
+        "properties": {
+          "cost": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Cost",
+            "default": ""
+          },
+          "living": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Living",
+            "default": ""
+          },
+          "family": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Family",
+            "default": ""
+          },
+          "months": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Months",
+            "default": ""
+          },
+          "rate": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Rate",
+            "default": ""
+          },
+          "extra": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Extra",
+            "default": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Money"
+      },
+      "Password": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "Password"
+      },
+      "Payment": {
+        "properties": {
+          "amount": {
+            "type": "number",
+            "maximum": 10000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "receipt": {
+            "type": "boolean",
+            "title": "Receipt"
+          },
+          "include": {
+            "type": "boolean",
+            "title": "Include",
+            "default": true
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 250,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "receipt",
+          "title"
+        ],
+        "title": "Payment"
+      },
+      "Slip": {
+        "properties": {
+          "base": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Base",
+            "default": ""
+          },
+          "cut": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Cut",
+            "default": ""
+          },
+          "additional": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]{0,10}(?:\\.[0-9]{0,4})?$",
+            "title": "Additional",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Slip"
+      },
+      "SlipRequest": {
+        "properties": {
+          "pages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Pages"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Confirmation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages"
+        ],
+        "title": "SlipRequest"
       },
       "ValidationError": {
         "properties": {

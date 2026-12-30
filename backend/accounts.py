@@ -35,10 +35,11 @@ class ChangePassword(Password):
 class Payment(Input):
     amount: float = Field(strict=True, gt=0, le=10**10, allow_inf_nan=False)
     receipt: StrictBool
+    include: StrictBool = True
     title: str = Field(min_length=1, max_length=250)
 
 
-NumberText = Annotated[str, Field(max_length=32)]
+NumberText = Annotated[str, Field(max_length=32, pattern=r"^[0-9]{0,10}(?:\.[0-9]{0,4})?$")]
 
 
 class Money(Input):
@@ -68,6 +69,7 @@ class CaseData(Input):
     income: NumberText = ""
     money: Money = Field(default_factory=Money)
     payslip: str = Field(default="", max_length=16000)
+    borrowed: NumberText = ""
     loan: str = Field(default="", max_length=24000)
 
 

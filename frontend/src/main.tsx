@@ -31,13 +31,18 @@ import {
   speakLines,
   type HearFailure,
 } from "./voice";
+import Cases, { type Snapshot, type RecordKey } from "./Cases";
+import Payslip from "./Payslip";
+import { financing } from "./schedule.js";
 import "./style.css";
 
+type Anchor = { page: number; kind: string; quote: string };
 type Row = [string, string, number];
 type Report = {
   rl: string;
   sample: boolean;
   license: boolean;
+  agencyStatus: string;
   company: string | null;
   status: string;
   pay: number | null;
@@ -66,6 +71,16 @@ type Summary = {
   balance: number;
   limit: number;
   left: number;
+  flow?: {
+    month: number;
+    payment: number;
+    available: number;
+    cash: number;
+    outstanding: number;
+  }[];
+  fees?: number;
+  interest?: number;
+  remaining_due?: number;
 };
 const hearing: Record<HearFailure, Note> = {
   unsupported: [
@@ -106,6 +121,15 @@ async function api(path: string, data: object) {
 function App() {
   const [en, setEn] = state(localStorage.lang === "en"),
     [screen, setScreen] = state<Screen>("home");
+  const [active, setActive] = state<RecordKey | null>(null);
+  const [loan, setLoan] = state(""),
+    [borrowed, setBorrowed] = state(""),
+    [payslip, setPayslip] = state("");
+  const [generation, bump] = state(0);
+  const [anchors, setAnchors] = state<{
+    offer?: Anchor[];
+    contract?: Anchor[];
+  }>({});
   const [offer, setOffer] = state(""),
     [contract, setContract] = state(""),
     [r, result] = state<Report | null>(null);
@@ -203,12 +227,57 @@ function App() {
   }
   function clearDerived() {
     version.current++;
+    sums.current++;
+    setMonth("");
     result(null);
     setIncome("");
     summary(null);
     changed();
   }
+  function restore(x: Snapshot) {
+    clear();
+    setOffer(x.offer);
+    setContract(x.contract);
+    pay(x.payments);
+    setIncome(x.income);
+    setMoney(x.money);
+    setSlip(x.slip);
+    setMonth(x.month);
+    setOmitted(x.omitted);
+    setLoan(x.loan);
+    setBorrowed(x.borrowed);
+    setPayslip(x.payslip);
+    write(x.draft);
+    setStale(!!x.draft);
+    edit(true);
+    if (x.offer.trim()) {
+      const at = version.current;
+      go("offer");
+      setBusy(true);
+      api("check", { offer: x.offer, contract: x.contract })
+        .then((report) => {
+          if (at === version.current) {
+            result(report);
+            go("report");
+          }
+        })
+        .catch(() => error(invalid))
+        .finally(() => setBusy(false));
+    } else
+      go(
+        x.payments.length || x.draft || x.payslip || x.slip.base
+          ? "evidence"
+          : "budget",
+      );
+  }
   function clear() {
+    sums.current++;
+    bump((g) => g + 1);
+    setAnchors({});
+    setActive(null);
+    setLoan("");
+    setBorrowed("");
+    setPayslip("");
     setOffer("");
     setContract("");
     pay([]);
@@ -287,9 +356,14 @@ function App() {
       if (file.size > 5242880) throw new Error("413");
       const now = version.current;
       // Textareas count CRLF as one character, so offsets need plain newlines.
-      const text = (await api("read", file)).text.replace(/\r\n?/g, "\n");
+      const doc = await api("read", file);
+      const text = doc.text.replace(/\r\n?/g, "\n");
       if (now !== version.current) return;
       clearDerived();
+      setAnchors((prev) => ({
+        ...prev,
+        [second ? "contract" : "offer"]: doc.findings,
+      }));
       if (second) {
         setContract(text);
         edit(true);
@@ -351,6 +425,7 @@ function App() {
       en,
       (text) => {
         clearDerived();
+        setAnchors((a) => ({ ...a, offer: [] }));
         setOffer((s) => (s + " " + text).trim());
         error([
           "যা শোনা গেছে তা নিচে লেখা হয়েছে। মিলিয়ে নিন।",
@@ -421,10 +496,22 @@ function App() {
     if (!w || Object.values(money).some((v) => !v)) return error(invalid);
     try {
       const now = ++sums.current;
-      const x = await api("budget", { ...money, wage: w });
+      const schedule = financing(borrowed, loan);
+      const x = await api(schedule ? "budget/schedule" : "budget", {
+        ...money,
+        wage: w,
+        ...schedule,
+      });
       if (now === sums.current) summary(x);
     } catch {
-      error(invalid);
+      error(
+        loan || borrowed
+          ? [
+              "ঋণের আসল, মাসসংখ্যা ও কিস্তির যোগফল যাচাই করুন।",
+              "Check the loan amount, months and principal totals.",
+            ]
+          : invalid,
+      );
     }
   }
   const total = payments.reduce((a, b) => a + b.amount, 0),
@@ -458,6 +545,19 @@ function App() {
     pay_now: t("দ্রুত টাকা পাঠাতে চাপ", "Pressure to pay now"),
     receipt: t("পরে রসিদ দেওয়ার কথা", "Receipt promised later"),
   };
+  function pageNote(a: Anchor, i: number) {
+    const labels: Record<string, string> = {
+      hours_day: t("দৈনিক ঘণ্টা", "Hours/day"),
+      hours_week: t("সাপ্তাহিক ঘণ্টা", "Hours/week"),
+      months: t("মাস", "Months"),
+    };
+    return (
+      <small key={i} className="anchor">
+        {t("পৃষ্ঠা ", "Page ")}
+        {n(a.page)} · {labels[a.kind] || clauses[a.kind]} · {a.quote}
+      </small>
+    );
+  }
   const costLabels = {
     cost: t("যাওয়ার খরচ (৳)", "Migration cost (৳)"),
     rate: t("১ ডলারে কত টাকা", "BDT per USD"),
@@ -794,6 +894,28 @@ function App() {
               </button>
             ))}
           </nav>
+          <Cases
+            en={en}
+            active={active}
+            setActive={setActive}
+            clear={clear}
+            disabled={busy || listening}
+            restore={restore}
+            snapshot={{
+              offer,
+              contract,
+              payments,
+              income,
+              money,
+              draft,
+              slip,
+              month,
+              omitted,
+              loan,
+              borrowed,
+              payslip,
+            }}
+          />
           <div className="lang">
             <button aria-pressed={!en} onClick={() => setEn(false)}>
               বাংলা
@@ -805,6 +927,12 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        {active && (
+          <div className="active-case">
+            {t("কেস", "Case")} · {active.title} ·{" "}
+            {t("পরিবর্তন নিজে সংরক্ষণ করুন", "Save changes manually")}
+          </div>
+        )}
         {!home && (
           <div className="top">
             <button
@@ -923,6 +1051,7 @@ function App() {
                     maxLength={16000}
                     onChange={(e) => {
                       clearDerived();
+                      setAnchors((a) => ({ ...a, offer: [] }));
                       setOffer(e.target.value);
                     }}
                     placeholder={t(
@@ -952,6 +1081,7 @@ function App() {
                         maxLength={16000}
                         onChange={(e) => {
                           clearDerived();
+                          setAnchors((a) => ({ ...a, contract: [] }));
                           setContract(e.target.value);
                         }}
                       />
@@ -1013,6 +1143,7 @@ function App() {
                   <b>{r.pay ? "$" + n(r.pay) : "—"}</b>
                 </div>
                 {sourceOf("offer-text", offer, r.pay)}
+                {anchors.offer?.map(pageNote)}
                 {r.reference && (
                   <div className="data match">
                     <span>
@@ -1067,22 +1198,27 @@ function App() {
                       <b>{r.contractPay ? "$" + n(r.contractPay) : "—"}</b>
                     </div>
                     {sourceOf("contract-text", contract, r.contractPay)}
+                    {anchors.contract?.map(pageNote)}
                   </>
                 )}
                 <h3>{t("টাকা দেওয়ার আগে", "Before you pay")}</h3>
                 {r.clauses.filter(isPayment).map(clauseLine)}
                 <p>
-                  {r.license
-                    ? r.company +
-                      " · " +
-                      r.rl +
-                      " · " +
-                      t("তালিকায় সক্রিয়", "Listed active") +
-                      (r.sample ? "" : " · 31/05/2028")
-                    : t(
-                        "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                        "Agency licence unverified.",
-                      )}
+                  {r.agencyStatus === "conflict"
+                    ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch")
+                    : r.agencyStatus === "expired"
+                      ? t("তালিকাভুক্ত মেয়াদ শেষ", "Listed validity has ended")
+                      : r.license
+                        ? r.company +
+                          " · " +
+                          r.rl +
+                          " · " +
+                          t("তালিকায় সক্রিয়", "Listed active") +
+                          (r.sample ? "" : " · 31/05/2028")
+                        : t(
+                            "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                            "Agency licence unverified.",
+                          )}
                 </p>
                 <aside>
                   <TriangleAlert />
@@ -1127,8 +1263,8 @@ function App() {
                 <p>
                   {r?.sample ? demo + " · " : ""}
                   {t(
-                    "মাসিক আয় ডলারে দিন। সুদ, কর ও অপ্রত্যাশিত খরচ ধরা হয়নি।",
-                    "Enter monthly pay in USD. Excludes interest, taxes and unexpected costs.",
+                    "মাসিক আয় ডলারে দিন। সুদ ও ফি থাকলে কিস্তি যোগ করুন।",
+                    "Enter monthly pay in USD. Add a repayment schedule to include interest and fees.",
                   )}
                 </p>
                 <div className="row">
@@ -1172,6 +1308,48 @@ function App() {
                     </React.Fragment>
                   ))}
                 </div>
+                <details
+                  className="import"
+                  open={!!(borrowed || loan) || undefined}
+                >
+                  <summary>
+                    {t("ঋণের কিস্তি (ঐচ্ছিক)", "Loan repayments (optional)")}
+                  </summary>
+                  <p>
+                    {t(
+                      "যাওয়ার খরচে ঋণের আসল একবার রাখুন। সুদ ও ফি শুধু নিচে দিন।",
+                      "Include principal once in migration cost. Enter interest and fees only here.",
+                    )}
+                  </p>
+                  {field(
+                    t("ঋণের আসল (৳)", "Borrowed (৳)"),
+                    borrowed,
+                    setBorrowed,
+                  )}
+                  <label className="field">
+                    {t(
+                      "প্রতি লাইনে মাসসংখ্যা, মাসিক আসল, সুদ, ফি। ফাঁকা দিয়ে আলাদা করুন।",
+                      "Each line gives months, monthly principal, interest and fee. Separate with spaces.",
+                    )}
+                    <textarea
+                      value={loan}
+                      rows={3}
+                      maxLength={24000}
+                      placeholder="24 10000 500 50"
+                      onChange={(e) => {
+                        sums.current++;
+                        summary(null);
+                        setLoan(e.target.value);
+                      }}
+                    />
+                  </label>
+                  <small>
+                    {t(
+                      "যেমন ২৪ ১০০০০ ৫০০ ৫০ অর্থ ২৪ মাসে প্রতি মাসে ১০,৫৫০ টাকা। ঋণের আসল ২,৪০,০০০।",
+                      "Example: 24 10000 500 50 means 24 payments of ৳10,550 on ৳240,000 principal.",
+                    )}
+                  </small>
+                </details>
                 <button className="button primary" onClick={() => recalc()}>
                   <Calculator />
                   {t("হিসাব করুন", "Calculate")}
@@ -1183,10 +1361,56 @@ function App() {
                         ? t("খরচ উঠবে না", "No break-even")
                         : n(calc.months) + t(" মাস", " months")}
                     </h2>
-                    <p>
-                      {t("প্রতি মাসে থাকবে", "Monthly remainder")}{" "}
-                      {tk(calc.left)}
-                    </p>
+                    {calc.flow ? (
+                      <>
+                        <p>
+                          {t("সুদ ও ফি", "Interest and fees")}{" "}
+                          {tk((calc.interest ?? 0) + (calc.fees ?? 0))}
+                        </p>
+                        <p>
+                          {t("চুক্তির পরে বাকি কিস্তি", "Payments after contract")}{" "}
+                          {tk(calc.remaining_due ?? 0)}
+                        </p>
+                        <p>
+                          {t(
+                            "চুক্তি শেষে বাকি কিস্তিও বাদ দেওয়া হয়েছে। খরচ ওঠার সময় স্থির আয় ধরে হিসাব করা।",
+                            "End balance reserves future payments. Break-even assumes continuing income.",
+                          )}
+                        </p>
+                        <details>
+                          <summary>
+                            {t("মাসিক হিসাব", "Monthly cash flow")}
+                          </summary>
+                          <div className="flow">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>{t("মাস", "Month")}</th>
+                                  <th>{t("কিস্তি", "Payment")}</th>
+                                  <th>{t("অবশিষ্ট", "Available")}</th>
+                                  <th>{t("বাকি আসল", "Principal left")}</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {calc.flow.map((row) => (
+                                  <tr key={row.month}>
+                                    <td>{n(row.month)}</td>
+                                    <td>{tk(row.payment)}</td>
+                                    <td>{tk(row.available)}</td>
+                                    <td>{tk(row.outstanding)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>
+                      </>
+                    ) : (
+                      <p>
+                        {t("প্রতি মাসে থাকবে", "Monthly remainder")}{" "}
+                        {tk(calc.left)}
+                      </p>
+                    )}
                     <p>
                       {t("চুক্তি শেষে", "At contract end")}{" "}
                       {calc.balance < 0
@@ -1210,8 +1434,8 @@ function App() {
                 <h2>{actions[1][2]}</h2>
                 <p>
                   {t(
-                    "এই ট্যাবে তথ্য থাকবে। রিফ্রেশের আগে খসড়া সেভ করুন।",
-                    "This tab only. Save your draft before refreshing.",
+                    "রিফ্রেশের আগে আমার কেস থেকে সংরক্ষণ করুন।",
+                    "Save through My cases before refreshing.",
                   )}
                 </p>
                 <h3>{t("টাকা দিয়েছি", "Payments made")}</h3>
@@ -1292,6 +1516,23 @@ function App() {
                   {t("রসিদ নেই", "No receipt")} {tk(noReceipt)}
                 </p>
                 <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
+                <Payslip
+                  key={generation}
+                  api={api}
+                  en={en}
+                  text={payslip}
+                  update={(v) => {
+                    setPayslip(v);
+                    setMonth("");
+                    changed();
+                  }}
+                  contractPay={r?.contractMonthly ? r.contractPay : null}
+                  apply={(v) => {
+                    setSlip(v);
+                    setMonth("full");
+                    changed();
+                  }}
+                />
                 <div className="grid">
                   {(["base", "cut", "additional"] as const).map((k, i) => (
                     <React.Fragment key={k}>
@@ -1506,7 +1747,14 @@ function App() {
         </a>
         <button
           onClick={() => {
-            if (window.confirm(t("এই কেস মুছে ফেলবেন?", "Clear this case?")))
+            if (
+              window.confirm(
+                t(
+                  "বর্তমান কাজ সরাবেন? সেভ করা কেস থাকবে।",
+                  "Clear current work? Saved cases will remain.",
+                ),
+              )
+            )
               clear();
           }}
         >

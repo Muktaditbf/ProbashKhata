@@ -54,7 +54,7 @@ with sync_playwright() as pw:
     p.get_by_text("Add payment").click()
     see("10,000")
     click("Create draft")
-    assert "Medical" in p.locator("textarea").input_value()
+    assert "Medical" in p.locator("textarea.draft").input_value()
     fits()
     assert p.request.get(url + "/docs").ok
     assert p.request.post(url + "/api/read", data=b"wrong").status == 422
