@@ -1,0 +1,8 @@
+# Decision log — 2026-12-31, Dhaka
+
+- Audience: first-time Bangladeshi workers and family. Keep the original text visible. Bengali is default. Only selected locale goes into localStorage. Unsaved records disappear on refresh.
+- Chosen stack: React/TS/Vite frontend, FastAPI stateless local processing, Tesseract for images, optional browser speech. No API key. No stored real identities, no outbound filing or transfer. No separate admin panel, social blacklist or fabricated live data.
+- [Ministry PDF](https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/9f9ccf2e-8e16-4efa-9a5b-14ce9d8bfc41.pdf), 29 Dec 2026, p.1, memo ending 048.31.0016.26.348. Two of four rows transcribed. Original amounts lack an established comparison basis here. Show source amounts only. [RAIMS](https://raims.oep.gov.bd/agencies) and [OEP](https://www.oep.gov.bd/agencies) reference RL2062, SUNDARBAN OVERSEAS, listed active through 31 May 2028 when consulted on 31 Dec 2026. No personal contacts copied. Never say live.
+- Published-row example for source inspection only: `RL2062 Vietnam 048.31.0016.26.348 29-12-2026 ACT Construction Company Limited | Construction Technician USD 345`. Synthetic matching fixture is separate. Do not treat a result as proof of fraud or assignment.
+- Historical CSV candidates were marked for review. No pilot scraper code or old repository imported. No agreement with an agency. Voice, cloud hosting and GitHub privileges are machine-specific. Preserve these boundaries in future work.
+- Only update this file on main with the date, observed evidence and why it changes a decision.
