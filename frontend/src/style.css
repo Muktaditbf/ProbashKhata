@@ -354,7 +354,7 @@ h3 {
   font-weight: 570;
 }
 textarea,
-input:not([type="checkbox"]) {
+input:not([type="checkbox"], [type="radio"]) {
   display: block;
   font: inherit;
   font-weight: 450;
@@ -366,7 +366,9 @@ input:not([type="checkbox"]) {
   border-radius: 10px;
   border: 1px solid #90a79e;
 }
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
+  flex: none;
   width: 19px;
   height: 19px;
   vertical-align: middle;
@@ -616,7 +618,9 @@ input.file[type="file"] {
   margin: 0;
   clip-path: inset(50%);
 }
-.lang button {min-height:44px}
+.lang button {
+  min-height: 44px;
+}
 
 .source {
   display: flex;
@@ -657,4 +661,23 @@ article label:has(input[type="checkbox"]) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 14px 0;
+}
+legend {
+  font-weight: 570;
+  padding: 0;
+}
+article fieldset label:has(input[type]) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.between button {
+  flex: none;
 }

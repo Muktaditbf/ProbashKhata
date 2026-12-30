@@ -206,6 +206,84 @@ def u2_late_reply(p):
     assert p.locator(".hero").count() == 1 and p.locator(".resume").count() == 0
 
 
+def records(p):
+    """Open the sample's record screen in English."""
+    sample(p)
+    language(p, True)
+    p.locator(".space button").last.click()
+    p.locator("fieldset").first.wait_for()
+
+
+def fill_slip(p, base, cut, extra):
+    for i, v in enumerate((base, cut, extra)):
+        p.locator(".grid").nth(1).locator("input").nth(i).fill(v)
+
+
+def u3_payslip(p):
+    """Only a full month is compared, and a deduction is a question, not a debt."""
+    records(p)
+    fill_slip(p, "280", "20", "0")
+    assert p.get_by_text("below the contract").count() == 0
+    p.get_by_label("Yes, a full month").check()
+    result = p.locator("[aria-live]").inner_text()
+    assert "$20 below the contract" in result and "$20 was deducted" in result, result
+    assert "$260" in result, result
+    p.get_by_label("No, or I had absences").check()
+    result = p.locator("[aria-live]").inner_text()
+    assert "partial month" in result and "$20" not in result, result
+    assert p.get_by_label("Payslip figures").count() == 0
+    p.get_by_label("Yes, a full month").check()
+    fill_slip(p, "10", "20", "0")
+    assert "Check the values" in p.locator("[aria-live]").inner_text()
+    fits(p)
+
+
+def u3_draft(p):
+    """The draft holds only chosen evidence, and later changes never erase edits."""
+    answers = [False, True]
+    asked = []
+
+    def answer(d):
+        asked.append(d.message)
+        d.accept() if answers.pop(0) else d.dismiss()
+
+    p.on("dialog", answer)
+    records(p)
+    for title, amount, receipt in (("Medical", "10000", True), ("Broker", "20000", False)):
+        p.locator(".grid input").nth(0).fill(title)
+        p.locator(".grid input").nth(1).fill(amount)
+        p.get_by_label("Have receipt").set_checked(receipt)
+        p.get_by_text("Add payment").click()
+    tops = p.locator("fieldset").last.locator("label").evaluate_all(
+        "all=>all.map(e=>e.getBoundingClientRect().top)"
+    )
+    assert len(tops) == len(set(tops)) == 5, tops  # one choice per line
+    create, box = p.get_by_text("Create draft"), p.locator(".draft")
+    create.click()
+    text = box.input_value()
+    for part in ("Sample data", "Food at employee", "$45 more", "30,000", "20,000", "1. My account"):
+        assert part in text, (part, text)
+    p.get_by_label("Contract text").uncheck()
+    p.get_by_label("Broker").uncheck()
+    assert p.get_by_text("Your wording is kept").count() == 1
+    box.fill("MY OWN WORDS")
+    create.click()  # dismissed
+    assert box.input_value() == "MY OWN WORDS"
+    create.click()  # accepted
+    text = box.input_value()
+    assert "Food at employee" not in text and "Broker" not in text, text
+    assert "Medical" in text and "Copy of the contract" not in text, text
+    printer = p.get_by_text("Print or PDF")
+    assert printer.is_disabled()
+    p.get_by_label("I reviewed the draft").check()
+    assert printer.is_enabled()
+    assert p.locator(".print").text_content() == text
+    p.get_by_label("Medical").uncheck()
+    assert printer.is_disabled() and p.locator(".print").text_content() == ""
+    assert len(asked) == 2
+    fits(p)
+
+
 def main():
     checks = {k: v for k, v in globals().items() if k.startswith("u") and k[1].isdigit()}
     chosen = sys.argv[1:] or list(checks)

@@ -23,6 +23,7 @@ import {
 import sample from "../../shared/sample.json";
 import Travel from "./Travel";
 import { findAmount, toDigits } from "./source";
+import { layoutDraft } from "./draft";
 import {
   canHear,
   hear,
@@ -53,7 +54,13 @@ type Report = {
 };
 /** Bengali text, English text, and "info" when nothing went wrong. */
 type Note = [string, string, "info"?];
-type Entry = { amount: number; receipt: boolean; title: string };
+type Entry = {
+  amount: number;
+  receipt: boolean;
+  title: string;
+  include: boolean;
+};
+type Evidence = "offer" | "contract" | "check" | "slip";
 type Summary = {
   months: number | null;
   balance: number;
@@ -132,7 +139,9 @@ function App() {
   const fixing = useRef<{ id: string; start: number; end: number } | null>(
     null,
   );
-  const [selected, setSelected] = state(true);
+  const [omitted, setOmitted] = state<Evidence[]>([]),
+    [month, setMonth] = state<"" | "full" | "part">(""),
+    [stale, setStale] = state(false);
   const t = (bn: string, eng: string) => (en ? eng : bn);
   const n = (v: number) =>
     v.toLocaleString(en ? "en-IN" : "bn-BD", { maximumFractionDigits: 2 });
@@ -187,19 +196,26 @@ function App() {
     error(null);
     window.scrollTo(0, 0);
   }
+  /** Evidence changed: keep the worker's wording but ask for a fresh review. */
+  function changed() {
+    setStale(true);
+    confirm(false);
+  }
   function clearDerived() {
     version.current++;
     result(null);
     setIncome("");
     summary(null);
-    write("");
-    confirm(false);
+    changed();
   }
   function clear() {
     setOffer("");
     setContract("");
     pay([]);
     clearDerived();
+    write("");
+    setOmitted([]);
+    setMonth("");
     edit(false);
     setSlip({ base: "", cut: "", additional: "" });
     setMoney({
@@ -231,8 +247,6 @@ function App() {
         ),
       );
       summary(null);
-      write("");
-      confirm(false);
       go("report");
     } catch {
       error([
@@ -394,7 +408,7 @@ function App() {
               onChange(v);
               sums.current++;
               summary(null);
-              write("");
+              changed();
             }
           }}
         />
@@ -415,9 +429,12 @@ function App() {
   }
   const total = payments.reduce((a, b) => a + b.amount, 0),
     noReceipt = payments.reduce((a, b) => a + (b.receipt ? 0 : b.amount), 0);
+  // Only a full month on the same contract basis is comparable.
+  const slipReady = month === "full" && Object.values(slip).every(Boolean);
+  const takeHome = +slip.base - +slip.cut + +slip.additional;
   const diff =
-    slip.base && r?.contractMonthly && r?.contractPay
-      ? Number(slip.base) - r.contractPay
+    slipReady && r?.contractMonthly && r.contractPay
+      ? +slip.base - r.contractPay
       : null;
   const statuses: Record<string, string> = {
     matched: t("বেতন মিলেছে", "Salary matches"),
@@ -580,46 +597,169 @@ function App() {
   }
   const isPayment = (c: Report["clauses"][number]) =>
     c.kind === "pay_now" || c.kind === "receipt";
-  function generate() {
-    const lines = [
-      t("অভিযোগের খসড়া", "Complaint draft"),
-      t("প্রাপক — সংশ্লিষ্ট কর্তৃপক্ষ", "To the relevant authority"),
-      t(
-        "বিষয় — বিদেশে চাকরির শর্ত ও অর্থ পর্যালোচনার আবেদন",
-        "Subject — Request to review an overseas offer and payments",
-      ),
-      t("ঘটনার বিবরণ ও তারিখ — ", "Dates and account of events — "),
-    ];
-    if (selected && r)
-      lines.push(
-        r.sample ? demo : "",
-        t("অফারের দাবি", "Offer") + " — " + offer,
-        t("চুক্তি", "Contract") + " — " + contract,
-        statuses[r.status],
-        r.reference ? r.reference.join(" / ") : "",
-        r.url || "",
-        diff != null
-          ? t("স্লিপে মূল বেতনের পরিবর্তন", "Payslip basic pay change") +
-              " USD " +
-              n(diff)
-          : "",
+  function deltaText(x: Report) {
+    if (x.delta == null) return "";
+    if (x.delta === 0)
+      return t(
+        "অফার আর এই পদের অনুমতিতে একই বেতন লেখা।",
+        "The offer and this job's permission state the same pay.",
       );
-    lines.push(
-      ...payments.map(
-        (p) =>
-          p.title +
-          " — " +
-          tk(p.amount) +
-          " " +
-          (p.receipt ? t("রসিদ আছে", "Receipt") : t("রসিদ নেই", "No receipt")),
-      ),
-      t("মোট পরিশোধ", "Total paid") + " " + tk(total),
+    return x.delta > 0
+      ? t(
+          `অনুমতির চেয়ে অফারে $${n(x.delta)} বেশি বলা হয়েছে।`,
+          `The offer promises $${n(x.delta)} more than the permission.`,
+        )
+      : t(
+          `অনুমতির চেয়ে অফারে $${n(-x.delta)} কম বলা হয়েছে।`,
+          `The offer states $${n(-x.delta)} less than the permission.`,
+        );
+  }
+  function slipLines() {
+    if (!slipReady) return [];
+    return [
+      diff == null
+        ? t(
+            "তুলনা করার মতো চুক্তির মাসিক মূল বেতন নেই।",
+            "There is no comparable monthly basic pay in the contract.",
+          )
+        : diff === 0
+          ? t("মূল বেতন চুক্তির সমান।", "Basic pay equals the contract.")
+          : diff < 0
+            ? t(
+                `মূল বেতন চুক্তির চেয়ে $${n(-diff)} কম।`,
+                `Basic pay is $${n(-diff)} below the contract.`,
+              )
+            : t(
+                `মূল বেতন চুক্তির চেয়ে $${n(diff)} বেশি।`,
+                `Basic pay is $${n(diff)} above the contract.`,
+              ),
+      +slip.cut
+        ? t(
+            `কাটা হয়েছে $${n(+slip.cut)}। কারণ লিখিত জানতে চান।`,
+            `$${n(+slip.cut)} was deducted. Ask for the reason in writing.`,
+          )
+        : "",
       t(
-        "অনুগ্রহ করে তথ্য যাচাই করে করণীয় জানাবেন।",
-        "Please investigate and advise on next steps.",
+        `এই হিসাবে হাতে থাকে $${n(takeHome)}।`,
+        `That leaves $${n(takeHome)} in hand.`,
+      ),
+    ].filter(Boolean);
+  }
+  const evidence: [Evidence, boolean, string][] = [
+    ["offer", !!offer.trim(), t("অফারের লেখা", "Offer text")],
+    ["contract", !!contract.trim(), t("চুক্তির লেখা", "Contract text")],
+    ["check", !!r, t("মিলিয়ে পাওয়া ফল", "Comparison result")],
+    [
+      "slip",
+      slipReady && takeHome >= 0,
+      t("পে-স্লিপের হিসাব", "Payslip figures"),
+    ],
+  ];
+  const available = evidence.filter(([, ready]) => ready);
+  const uses = (k: Evidence) =>
+    !omitted.includes(k) && available.some(([key]) => key === k);
+  function generate() {
+    if (
+      draft &&
+      !window.confirm(
+        t(
+          "নতুন খসড়া আগেরটির জায়গায় বসবে। আপনার লেখা মুছে যাবে। চালাবেন?",
+          "The new draft replaces this one, including your edits. Continue?",
+        ),
+      )
+    )
+      return;
+    const paid = payments.filter((p) => p.include);
+    const sum = (list: Entry[]) => tk(list.reduce((a, p) => a + p.amount, 0));
+    write(
+      layoutDraft(
+        [
+          t("অভিযোগের খসড়া", "Complaint draft") +
+            (r?.sample ? " (" + demo + ")" : ""),
+          t("প্রাপক — সংশ্লিষ্ট কর্তৃপক্ষ", "To the relevant authority"),
+          t(
+            "বিষয় — বিদেশে চাকরির শর্ত ও অর্থ পর্যালোচনার আবেদন",
+            "Subject — Request to review an overseas offer and payments",
+          ),
+        ],
+        [
+          {
+            title: t("আমার বক্তব্য", "My account"),
+            lines: [
+              t(
+                "[কবে, কোথায়, কে কী বলেছেন এখানে লিখুন]",
+                "[Write when, where and who said what]",
+              ),
+            ],
+          },
+          {
+            title: t("নথিতে যা লেখা আছে", "What the documents say"),
+            lines: [
+              uses("offer") ? t("অফার", "Offer") + " — " + offer.trim() : "",
+              uses("contract")
+                ? "\n" + t("চুক্তি", "Contract") + " — " + contract.trim()
+                : "",
+            ],
+          },
+          {
+            title: t(
+              "মিলিয়ে যা পাওয়া গেছে (অ্যাপের হিসাব, প্রমাণিত ক্ষতি নয়)",
+              "Comparison (calculated by the app, not proven loss)",
+            ),
+            lines: [
+              ...(uses("check") && r
+                ? [
+                    statuses[r.status],
+                    deltaText(r),
+                    r.reference
+                      ? t("অনুমতিতে এই পদ", "This job in the permission") +
+                        " — " +
+                        `${r.reference[0]}, ${r.reference[1]}, $${n(r.reference[2])}`
+                      : "",
+                    r.url ? t("উৎস", "Source") + " — " + r.url : "",
+                  ]
+                : []),
+              ...(uses("slip") ? slipLines() : []),
+            ],
+          },
+          {
+            title: t("যে টাকা দিয়েছি", "Payments I made"),
+            lines: paid.length
+              ? [
+                  ...paid.map(
+                    (p) =>
+                      `${p.title} — ${tk(p.amount)} — ` +
+                      (p.receipt
+                        ? t("রসিদ আছে", "receipt held")
+                        : t("রসিদ নেই", "no receipt")),
+                  ),
+                  t("মোট", "Total") +
+                    ` ${sum(paid)}, ` +
+                    t("রসিদ নেই", "without receipt") +
+                    ` ${sum(paid.filter((p) => !p.receipt))}`,
+                ]
+              : [],
+          },
+          {
+            title: t("সংযুক্তি", "Attachments to include"),
+            lines: [
+              uses("offer") ? t("অফারের কপি", "Copy of the offer") : "",
+              uses("contract") ? t("চুক্তির কপি", "Copy of the contract") : "",
+              uses("slip") ? t("পে-স্লিপ", "Payslip") : "",
+              paid.some((p) => p.receipt)
+                ? t("টাকার রসিদ", "Payment receipts")
+                : "",
+            ],
+          },
+        ],
+        t(
+          "অনুগ্রহ করে তথ্য যাচাই করে করণীয় জানাবেন।",
+          "Please investigate and advise on next steps.",
+        ),
+        n,
       ),
     );
-    write(lines.filter(Boolean).join("\n\n"));
+    setStale(false);
     confirm(false);
   }
   return (
@@ -866,22 +1006,7 @@ function App() {
                     </ul>
                   </>
                 ) : (
-                  <p>
-                    {r.delta === 0
-                      ? t(
-                          "অফার আর এই পদের অনুমতিতে একই বেতন লেখা।",
-                          "The offer and this job's permission state the same pay.",
-                        )
-                      : r.delta > 0
-                        ? t(
-                            `অনুমতির চেয়ে অফারে $${n(r.delta)} বেশি বলা হয়েছে।`,
-                            `The offer promises $${n(r.delta)} more than the permission.`,
-                          )
-                        : t(
-                            `অনুমতির চেয়ে অফারে $${n(-r.delta)} কম বলা হয়েছে।`,
-                            `The offer states $${n(-r.delta)} less than the permission.`,
-                          )}
-                  </p>
+                  <p>{deltaText(r)}</p>
                 )}
                 <div className="data">
                   <span>{t("অফার", "Offer")}</span>
@@ -1129,12 +1254,17 @@ function App() {
                         return;
                       pay([
                         ...payments,
-                        { amount: Number(amount), title: date, receipt: rc },
+                        {
+                          amount: Number(amount),
+                          title: date,
+                          receipt: rc,
+                          include: true,
+                        },
                       ]);
                       setAmount("");
                       setDate("");
                       setRc(false);
-                      write("");
+                      changed();
                       error(null);
                     }}
                   >
@@ -1150,7 +1280,7 @@ function App() {
                       aria-label={t("সরান", "Remove")}
                       onClick={() => {
                         pay(payments.filter((_, j) => i !== j));
-                        write("");
+                        changed();
                       }}
                     >
                       <X />
@@ -1161,9 +1291,7 @@ function App() {
                   {t("মোট", "Total")} {tk(total)} ·{" "}
                   {t("রসিদ নেই", "No receipt")} {tk(noReceipt)}
                 </p>
-                <h3>
-                  {t("পূর্ণ মাসের বেতন (ডলার)", "Full month payslip (USD)")}
-                </h3>
+                <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
                 <div className="grid">
                   {(["base", "cut", "additional"] as const).map((k, i) => (
                     <React.Fragment key={k}>
@@ -1179,35 +1307,99 @@ function App() {
                     </React.Fragment>
                   ))}
                 </div>
-                {slip.base && (
-                  <p>
-                    {diff != null
-                      ? t("চুক্তি থেকে পরিবর্তন", "Change vs contract") +
-                        " $" +
-                        n(diff)
-                      : t("তুলনাযোগ্য চুক্তি নেই", "No comparable contract")}{" "}
-                    · {t("হাতে পাওয়া", "Take-home")}{" "}
-                    {Object.values(slip).every(Boolean)
-                      ? "$" + n(+slip.base - +slip.cut + +slip.additional)
-                      : "—"}
-                  </p>
-                )}
-                <h3>{t("অভিযোগ প্রস্তুত করুন", "Prepare a complaint")}</h3>
-                {r && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      onChange={(e) => {
-                        setSelected(e.target.checked);
-                        write("");
-                      }}
-                    />
+                <fieldset>
+                  <legend>
                     {t(
-                      "এই অফার ও চুক্তি যুক্ত করুন",
-                      "Include this offer and contract",
+                      "স্লিপটি কি পুরো মাসের?",
+                      "Is this payslip for a full month?",
                     )}
-                  </label>
+                  </legend>
+                  {(["full", "part"] as const).map((k) => (
+                    <label key={k}>
+                      <input
+                        type="radio"
+                        name="month"
+                        checked={month === k}
+                        onChange={() => {
+                          setMonth(k);
+                          changed();
+                        }}
+                      />
+                      {k === "full"
+                        ? t("হ্যাঁ, পুরো মাস", "Yes, a full month")
+                        : t("না, বা ছুটি ছিল", "No, or I had absences")}
+                    </label>
+                  ))}
+                </fieldset>
+                <div aria-live="polite">
+                  {month === "part" ? (
+                    <p>
+                      {t(
+                        "আংশিক মাস চুক্তির সঙ্গে সরাসরি মেলানো যায় না। কত দিনের বেতন এবং কেন কাটা হয়েছে, লিখিত জানতে চান।",
+                        "A partial month cannot be compared directly. Ask in writing which days were paid and why anything was deducted.",
+                      )}
+                    </p>
+                  ) : slipReady ? (
+                    takeHome < 0 ? (
+                      <p>{t(invalid[0], invalid[1])}</p>
+                    ) : (
+                      slipLines().map((x) => <p key={x}>{x}</p>)
+                    )
+                  ) : slip.base || month ? (
+                    <p>
+                      {t(
+                        "তিনটি অঙ্ক দিন আর পুরো মাস কি না জানান। কিছু না কাটলে ০ লিখুন।",
+                        "Fill all three amounts and answer the question. Enter 0 if nothing was deducted.",
+                      )}
+                    </p>
+                  ) : null}
+                </div>
+                <h3>{t("অভিযোগ প্রস্তুত করুন", "Prepare a complaint")}</h3>
+                {available.length + payments.length > 0 && (
+                  <fieldset>
+                    <legend>
+                      {t(
+                        "খসড়ায় কী কী থাকবে?",
+                        "What should the draft include?",
+                      )}
+                    </legend>
+                    {available.map(([k, , label]) => (
+                      <label key={k}>
+                        <input
+                          type="checkbox"
+                          checked={uses(k)}
+                          onChange={(e) => {
+                            setOmitted(
+                              e.target.checked
+                                ? omitted.filter((x) => x !== k)
+                                : [...omitted, k],
+                            );
+                            changed();
+                          }}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                    {payments.map((p, i) => (
+                      <label key={"p" + i}>
+                        <input
+                          type="checkbox"
+                          checked={p.include}
+                          onChange={(e) => {
+                            pay(
+                              payments.map((x, j) =>
+                                i === j
+                                  ? { ...x, include: e.target.checked }
+                                  : x,
+                              ),
+                            );
+                            changed();
+                          }}
+                        />
+                        {p.title} · {tk(p.amount)}
+                      </label>
+                    ))}
+                  </fieldset>
                 )}
                 <div className="row space">
                   <button className="button primary" onClick={generate}>
@@ -1217,6 +1409,14 @@ function App() {
                 </div>
                 {draft && (
                   <>
+                    {stale && (
+                      <p role="status" className="info">
+                        {t(
+                          "এই খসড়ার পর তথ্য বদলেছে। আপনার লেখা রাখা আছে। মিলিয়ে নিন অথবা নতুন খসড়া তৈরি করুন।",
+                          "Your information changed after this draft. Your wording is kept. Check it, or create a new draft.",
+                        )}
+                      </p>
+                    )}
                     <textarea
                       className="draft"
                       aria-label={t("খসড়া", "Draft")}
