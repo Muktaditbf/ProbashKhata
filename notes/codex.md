@@ -16,3 +16,21 @@ Synthetic and dated snapshot matching, OCR and budget implemented. Six unittest 
 - Proposal for the integrator and U3. Extend POST /api/read with pages alongside text. For a two-page document, return e.g. {"text":"Free food\n\n8 hours/day","pages":["Free food","8 hours/day"]}. Pass original or individually corrected pages to findings(). Each document is separate. Example output [{"page":1,"kind":"food","quote":"Free food"},{"page":2,"kind":"hours_day","quote":"8 hours/day","value":8}]. Display daily and weekly units separately. Do not infer page numbers from edited flat text. Use “দৈনিক কর্মঘণ্টা / Daily hours”, “সাপ্তাহিক কর্মঘণ্টা / Weekly hours”, “মাস / Months”.
 - Proposed POST /api/payslip fixture is SLIP plus CONFIRMED from backend/tests/test_documents.py. Send {"pages":[...],"check":{...}}. Use payslip(pages) for preview. Only call compare_basic after confirmation for a single worker, job and month. The example yields {"change":-20,"ask_deductions":true}. Show “মূল বেতনের পার্থক্য / Basic pay difference” separately from “কর্তনের কারণ জিজ্ঞেস করুন / Ask about deductions”. Null means “আগে তথ্য যাচাই করুন / Review details first”. Strict labeled lines only. Other layouts require correction. Do not infer arrears.
 - Project venv with system Pydantic and local Pillow 13.0.0 (lock specifies 12.2.0), python -m unittest discover -s backend/tests -v ran 24 with 23 passing and 1 PDF skip. Tesseract on shared/offer.png produced USD 345 and a 45 mismatch. Missing reader returned 503. FastAPI and real PDF parsing unavailable. Portal DNS unavailable, local deadline guard passed. Next is C4.
+
+## C4 • base fd727b9c013186410c27954e690a6a5fe6d70824
+
+- backend/finance.py implements an explicit, complete BDT repayment schedule. backend/engine.py shares monthly surplus and recovery math. backend/tests/test_finance.py covers uneven payments, grace periods, zero savings, extra earnings, invalid schedules and terms longer or shorter than the contract.
+- The current /api/budget ignores unknown fields. Do not send it a loan. Proposed separate POST /api/budget/schedule for integrator and U4 review, with FinancedBudget input and project() output. No runtime route has been added. Example request and result follow.
+
+```json
+{"wage":300,"cost":480000,"rate":120,"living":15000,"family":6000,"months":1,"borrowed":10000,"schedule":[{"month":1,"principal":10000,"interest":500,"fee":50}]}
+```
+
+```json
+{"opening":-470000,"interest":500,"fees":50,"flow":[{"month":1,"payment":10550,"available":4450,"cash":-465550,"outstanding":0}],"remaining_due":0,"balance":-465550,"months":33,"limit":14450}
+```
+
+- “কিস্তির পর অবশিষ্ট / After instalment” is monthly available cash. Opening is the negative out-of-pocket cost. Running cash includes opening. Outstanding is principal only. “চুক্তির পর বাকি কিস্তি / Payments after contract” includes all later charges and principal. Balance reserves those payments without counting future salary. Recovery months assume unchanged income and expenses beyond the term if needed. Limit is a personal budget estimate under the supplied schedule.
+- Cost includes borrowed principal and excludes the separately entered interest and fees. Supply one row per month starting at 1, including explicit zeroes. No inferred rates, refinancing, upfront fees or missing payments. On validation errors withhold totals and display “কিস্তির সূচি যাচাই করুন / Review repayment schedule”.
+- 24 instalments of 10,000 principal + 500 interest + 50 fee on the original USD 300 example give 4,450 available, 33 months and a 133,200 deficit. Without charges it remains 32 months and a 120,000 deficit.
+- Project venv with local packages as in C3, python -m unittest discover -s backend/tests -v ran 31 with 30 passing and the PDF skip. A separate seed 20261231 check reconciled 500 schedules against earnings less cost, interest and fees. Check and Budget model schemas equal shared/openapi.json. Local time guard passed, portal unavailable. Next owner is the integrator for schema decisions, locked-environment tests and UI coordination.

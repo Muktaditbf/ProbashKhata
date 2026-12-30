@@ -198,11 +198,21 @@ class Budget(BaseModel):
     extra: Decimal = Field(default=Decimal("0"), ge=0, le=10**7)
 
 
+def monthly_surplus(b: Budget) -> Decimal:
+    return (b.wage + b.extra) * b.rate - b.living - b.family
+
+
+def recovery_months(cost: Decimal, left: Decimal) -> int | None:
+    if not cost:
+        return 0
+    return ceil(cost / left) if left > 0 else None
+
+
 def budget(b):
-    left = (b.wage + b.extra) * b.rate - b.living - b.family
+    left = monthly_surplus(b)
     return dict(
         left=float(left),
-        months=0 if not b.cost else ceil(b.cost / left) if left > 0 else None,
+        months=recovery_months(b.cost, left),
         balance=float(left * b.months - b.cost),
         limit=float(max(0, left * b.months)),
     )
