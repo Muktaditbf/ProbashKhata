@@ -1,6 +1,7 @@
 """Compare source-bound claims. No remote lookup and no inferred fraud score."""
 
 import re
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from math import ceil
 from pydantic import BaseModel, Field
@@ -56,13 +57,18 @@ def contains(text, name):
 
 
 def salary(s):
+    # Separate dates before looking for a numeric range next to a currency.
+    s = re.sub(
+        r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?!\d)",
+        " DATE ", s,
+    )
     hits = re.findall(
         r"(?<![a-z])(?:usd|\$)\s*([0-9]+(?:\.[0-9]+)?)|(\d+(?:\.\d+)?)\s*(?:usd\b|ডলার)",
         s,
     )
     values = {float(a or b) for a, b in hits}
     if len(values) != 1 or re.search(
-        r"(?:usd|\$)\s*\d+\s*[-–]\s*\d|\d\s*[-–]\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
+        r"(?:usd|\$)\s*\d+\s*(?:[-–—]|to|থেকে)\s*\d|\d\s*(?:[-–—]|to|থেকে)\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
         s,
     ):
         return None
@@ -74,20 +80,49 @@ def basis(s):
     return bool(re.search("basic|মূল বেতন", s) and re.search(r"month|মাস", s))
 
 
+AGENCIES = {"RL2062": "SUNDARBAN OVERSEAS", "RLDEMO": "Agency Demo"}
+
+
+def agency_status(rl, offer, today):
+    if rl not in AGENCIES:
+        return "unknown"
+    if rl == "RL2062" and today > date(2028, 5, 31):
+        return "expired"
+    names = re.findall(
+        r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
+        offer, re.I,
+    )
+    if any(" ".join(name.split()).casefold() != AGENCIES[rl].casefold() for name in names):
+        return "conflict"
+    return "listed"
+
+
+def pressure_quote(text):
+    # A warning in one sentence cannot cancel a demand in another.
+    for part in re.split(r"[.!?;।\n]+", text):
+        if re.search(
+            r"\b(?:do not|don't|don’t|never)\s+(?:pay|send)\b|no payment|"
+            r"(?:পাঠাবেন|দেবেন|দিন|করবেন|দিতে হবে|পাঠাতে হবে)\s+না",
+            part, re.I,
+        ):
+            continue
+        if match := re.search(PAIRS["pay_now"][0], part, re.I):
+            return match.group()
+
+
 def analyze(query):
     text, contract = map(clean, (query.offer, query.contract))
     ids = set(re.findall(r"\brl[\s-]*(demo|\d+)\b", text))
     rl = "RL" + ids.pop().upper() if len(ids) == 1 else ""
     demo = rl == "RLDEMO"
-    licensed = rl in ROWS
+    today = datetime.now(timezone(timedelta(hours=6))).date()
+    licensed = agency_status(rl, query.offer, today) == "listed"
     context = (
-        ("demo-01" in text)
-        if demo
-        else (
-            re.search(r"(?<!\d)348(?!\d)", text)
-            and re.search(
-                r"29[./ -]12[./ -]2026|2026-12-29|২৯ ডিসেম্বর".translate(BN), text
-            )
+        contains(text, "demo-01") if demo else
+        contains(text, "048.31.0016.26.348")
+        and re.search(
+            r"(?<!\d)(?:29[./ -]12[./ -]2026|2026-12-29|29 ডিসেম্বর 2026)(?!\d)",
+            text,
         )
     )
     rows = ROWS.get(rl, [])
@@ -97,17 +132,10 @@ def analyze(query):
     unique = len(employers) == len(positions) == 1 and employers == positions
     target = (
         employers[0]
-        if unique and context and re.search("vietnam|ভিয়েতনাম", text)
+        if unique and context and (contains(text, "vietnam") or contains(text, "ভিয়েতনাম"))
         else None
     )
     pay = salary(text)
-    if (
-        not demo
-        and rl == "RL2062"
-        and target
-        and not ("348" in text and "0016" in text and "048" in text)
-    ):
-        target = None
     different_job = any(
         (contains(contract, r[0]) or contains(contract, r[1])) and r != target
         for r in rows
@@ -129,9 +157,9 @@ def analyze(query):
     for key, (yes, no) in PAIRS.items():
         for label, s in [("offer", query.offer), ("contract", query.contract)]:
             for pattern, kind in ((yes, key), (no, "paid_food")):
-                if kind == "pay_now" and re.search(
-                    r"do not pay|no payment|পাঠাবেন না|দিতে হবে না", s, re.I
-                ):
+                if kind == "pay_now":
+                    if quote := pressure_quote(s):
+                        clauses.append(dict(source=label, kind=kind, quote=quote))
                     continue
                 if pattern and (m := re.search(pattern, s, re.I)):
                     clauses.append(dict(source=label, kind=kind, quote=m.group()))
@@ -147,7 +175,7 @@ def analyze(query):
         rl=rl,
         sample=demo,
         license=licensed,
-        company=("Agency Demo" if demo else "SUNDARBAN OVERSEAS" if licensed else None),
+        company=AGENCIES.get(rl) if licensed else None,
         status=status,
         pay=pay,
         reference=target,
