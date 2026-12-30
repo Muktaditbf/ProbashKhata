@@ -33,6 +33,7 @@ class Rules(unittest.TestCase):
             "RL2062 Vietnam 048.31.0016.26.348 29-12-2026 ACT Construction Company Limited | Construction Technician USD 345"
         )
         self.assertEqual(result["reference"][2], 345)
+        self.assertEqual(result["pay"],345)
         self.assertIsNone(result["delta"])
 
     def test_math(self):

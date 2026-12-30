@@ -62,7 +62,7 @@ def salary(s):
     )
     values = {float(a or b) for a, b in hits}
     if len(values) != 1 or re.search(
-        r"\d\s*[-–]\s*\d|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
+        r"(?:usd|\$)\s*\d+\s*[-–]\s*\d|\d\s*[-–]\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
         s,
     ):
         return None
