@@ -34,7 +34,7 @@ def submit(p, text):
     p.locator(".hero .outline").click()
     p.locator("#offer-text").fill(text)
     p.locator(".space .primary").click()
-    p.locator(".between").wait_for()
+    p.locator("article .between").wait_for()
 
 
 def u1_source(p):
