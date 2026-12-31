@@ -11,6 +11,7 @@ from .destinations import CURRENCY as LOCAL_CURRENCY, destination, local_amount
 from .registry import DIRECTORY, CHECKED, SOURCE
 from .permissions import PERMISSIONS, Job, cited, dated
 from .evidence import SENTENCES, TERMS, findings, compare_terms
+from .stated import stated as read_names
 
 # Fictional rows for the sample. Never mix them into the published permissions.
 DEMO = dict(currency="USD", basis="basic_monthly", fee=None, country=["Vietnam", "ভিয়েতনাম"], jobs=[
@@ -258,6 +259,7 @@ def analyze(query):
         destination=code,
         mixedDestinations=mixed,
         localPay=local,
+        stated=read_names(query.offer),
         localContractPay=local_contract,
         fee=fee,
         terms=terms,

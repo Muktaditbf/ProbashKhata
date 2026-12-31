@@ -79,6 +79,7 @@ export function Duel({
   run,
   reading,
   note,
+  official,
   top,
   pick,
   show,
@@ -93,6 +94,7 @@ export function Duel({
   run: number;
   reading: boolean;
   note: string;
+  official?: boolean;
   top: ReactNode;
   pick: (key: string) => void;
   show: (side: "g" | "c") => void;
@@ -246,7 +248,9 @@ export function Duel({
           <Sheet
             kind="o"
             icon={<MessageSquare />}
-            title={t("দালাল বলছে", "The offer says")}
+            title={
+              official ? t("কাগজ বলছে", "The paper says") : t("দালাল বলছে", "The offer says")
+            }
             note={note}
             rows={rows}
             reading={reading}

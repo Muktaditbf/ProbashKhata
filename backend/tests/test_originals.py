@@ -6,6 +6,7 @@ from PIL import Image
 
 from backend.documents import DocumentError, extract_pages
 from backend.engine import Check, analyze
+from backend.stated import stated
 
 NOTICE = """সরকারিভাবে মালয়েশিয়ায় কর্মী নিয়োগ
 পদের নাম সংখ্যা | মাসিক মূল বেতন আবেদনের লিংক
@@ -20,6 +21,18 @@ class Originals(TestCase):
         result = analyze(Check(offer=NOTICE.format(second="১৭০০")))
         self.assertEqual(result["localPay"], {"currency": "MYR", "amount": 1700.0})
         self.assertIn("no_worker_cost", {c["kind"] for c in result["clauses"]})
+
+    def test_names_are_read_as_written(self):
+        text = "মালয়েশিয়ার RED RIVER SUPPLY (MALAYSIA) SDN. BHD. কোম্পানি-এর অধীনে\n" + NOTICE.format(second="১৭০০")
+        self.assertEqual(stated(text), {"employer": "RED RIVER SUPPLY (MALAYSIA) SDN. BHD.",
+                                        "jobs": ["Operations Assistant", "Technical Skill Workers"], "boesl": False})
+        self.assertIsNone(analyze(Check(offer=text))["reference"])
+
+    def test_blank_form_and_two_employers_give_no_name(self):
+        self.assertEqual(stated("Employer: ________\nPosition: ......")["jobs"], [])
+        self.assertIsNone(stated("Employer: ________")["employer"])
+        self.assertIsNone(stated("Employer: Red Mill\nCompany: Blue Mill")["employer"])
+        self.assertEqual(stated("Agency: Star Overseas Ltd RL-12")["employer"], None)
 
     def test_two_different_rows_stay_open(self):
         self.assertIsNone(analyze(Check(offer=NOTICE.format(second="১৯০০")))["localPay"])

@@ -66,6 +66,7 @@ type Report = {
   destination: string | null;
   mixedDestinations: boolean;
   localPay: LocalAmount | null;
+  stated: { employer: string | null; jobs: string[]; boesl: boolean };
   localContractPay: LocalAmount | null;
   rl: string;
   sample: boolean;
@@ -1043,7 +1044,14 @@ function App() {
   }
   function gaps(x: Report) {
     const list: string[] = [];
-    if (x.missingRL)
+    if (x.missingRL && x.stated.boesl)
+      list.push(
+        t(
+          "কাগজে সরকারি প্রতিষ্ঠান বোয়েসেলের নাম আছে। কাগজটি নকল কি না, আমরা জানি না। একই নম্বরের বিজ্ঞপ্তি boesl.gov.bd-তে আছে কি না দেখুন।",
+          "The paper names BOESL, the state recruiter. We cannot tell if it is a copy. Look for the same notice number on boesl.gov.bd.",
+        ),
+      );
+    else if (x.missingRL)
       list.push(
         t(
           "এজেন্সির আরএল নম্বর লেখা নেই। এজেন্সির কাছে নম্বরটি চান।",
@@ -1085,6 +1093,7 @@ function App() {
           "Several destinations found. Use papers for one country.",
         ),
       );
+    else if (x.localPay && x.monthly) return list;
     else if (x.destination && !x.pay)
       list.push(
         t(
@@ -1121,10 +1130,12 @@ function App() {
     return (
       <div className="source">
         <small>
-          {t(
-            "এটি মাসিক মূল বেতন কি না, নিজে মিলিয়ে নিন।",
-            "Confirm the pay period and basis yourself.",
-          )}
+          {id === "offer-text" && r?.monthly
+            ? t("কাগজে মাসিক মূল বেতন লেখা।", "The paper says basic monthly pay.")
+            : t(
+                "এটি মাসিক মূল বেতন কি না, নিজে মিলিয়ে নিন।",
+                "Confirm the pay period and basis yourself.",
+              )}
         </small>
         <button onClick={() => fixAmount(id, text, null)}>
           <PencilLine />
@@ -1334,6 +1345,11 @@ function App() {
   const has = (source: string, kind: string) =>
     r?.clauses.find((c) => c.source === source && c.kind === kind)?.quote;
   const offerPay = typed ?? r?.pay ?? null;
+  const jobs = r?.stated.jobs ?? [];
+  const jobText =
+    jobs.length > 1
+      ? t(`${n(jobs.length)}টি পদ`, `${jobs.length} jobs`)
+      : jobs[0] || r?.stated.employer || "";
   function facts(face: "g" | "c"): Fact[] {
     const names: Record<string, string> = {
       job: t("কাজ", "Job"),
@@ -1364,7 +1380,13 @@ function App() {
     const rush = r ? has("offer", "pay_now") : seen.rush,
       late = r ? has("offer", "receipt") : seen.late;
     const asked = cell(
-      rush ? t("এখনই চাইছে", "Wants it now") : late ? t("রসিদ পরে", "Receipt later") : "",
+      rush
+        ? t("এখনই চাইছে", "Wants it now")
+        : late
+          ? t("রসিদ পরে", "Receipt later")
+          : has("offer", "no_worker_cost")
+            ? t("লাগবে না", "Nothing to pay")
+            : "",
       r ? none : later[0],
     );
     if (!r)
@@ -1408,7 +1430,13 @@ function App() {
           )[r.terms[field]?.status] ?? "nil");
     const p = r.permission;
     const rows = [
-      line("job", (face === "g" ? r.reference : same) ? "ok" : "nil", job, job, same ? job : unknown),
+      line(
+        "job",
+        (face === "g" ? r.reference : same) ? "ok" : "nil",
+        r.reference || !jobText ? job : [jobText],
+        job,
+        same ? job : unknown,
+      ),
       line(
         "pay",
         gap == null ? "nil" : gap ? "bad" : "ok",
@@ -1529,8 +1557,12 @@ function App() {
               "“Good pay” is not a promise. Get the figure in writing.",
             ),
         t(
-          "মূল বেতন মাসে কত, কোন মুদ্রায়? লিখে দিন।",
-          "What is the basic monthly pay, and in which currency? Please write it down.",
+          x.localPay && x.monthly
+              ? "এই বেতন কি চুক্তিতেও লেখা থাকবে?"
+              : "মূল বেতন মাসে কত, কোন মুদ্রায়? লিখে দিন।",
+          x.localPay && x.monthly
+              ? "Will the contract state this pay too?"
+              : "What is the basic monthly pay, and in which currency? Please write it down.",
         ),
       ];
     }
@@ -1558,14 +1590,20 @@ function App() {
           ? t("এখনই টাকা চাইছে", "They want money now")
           : has("offer", "receipt")
             ? t("রসিদ পরে দেবে বলছে", "They promise a receipt later")
-            : t("টাকার চাপ পাওয়া যায়নি", "No pressure to pay found"),
+            : has("offer", "no_worker_cost")
+              ? t("কাগজ বলছে টাকা লাগবে না", "The paper says you pay nothing")
+              : t("টাকার চাপ পাওয়া যায়নি", "No pressure to pay found"),
         t(
           "রসিদ না থাকলে টাকা দেওয়ার প্রমাণ থাকে না। টাকা দেওয়ার সময়ই রসিদ নিন।",
           "Without a receipt you cannot prove you paid. Take it when you pay, not later.",
         ),
         t(
-          "টাকা নেওয়ার লিখিত অনুমতি কোথায়? রসিদ কি সঙ্গে সঙ্গে দেবেন?",
-          "Where is your written permission to take money? Will I get the receipt at once?",
+          has("offer", "no_worker_cost")
+            ? "কাগজে লেখা আমার কোনো টাকা লাগবে না। তাহলে টাকা চাইছেন কেন?"
+            : "টাকা নেওয়ার লিখিত অনুমতি কোথায়? রসিদ কি সঙ্গে সঙ্গে দেবেন?",
+          has("offer", "no_worker_cost")
+            ? "The paper says I pay nothing. Then why are you asking for money?"
+            : "Where is your written permission to take money? Will I get the receipt at once?",
         ),
       ];
     return [
@@ -1636,13 +1674,23 @@ function App() {
   ];
   const quotes: Record<string, [string, string | undefined][]> = {
     job: [
-      ["offer", r?.reference ? `${r.reference[0]}, ${r.reference[1]}` : ""],
+      [
+        "offer",
+        r?.reference
+          ? `${r.reference[0]}, ${r.reference[1]}`
+          : [r?.stated.employer, ...(r?.stated.jobs ?? [])].filter(Boolean).join(", "),
+      ],
     ],
     food: (["offer", ...(contract ? ["contract"] : [])] as const).map((s) => [
       s,
       has(s, "food") ?? has(s, "paid_food"),
     ]),
-    money: [["offer", has("offer", "pay_now") ?? has("offer", "receipt")]],
+    money: [
+      [
+        "offer",
+        has("offer", "pay_now") ?? has("offer", "receipt") ?? has("offer", "no_worker_cost"),
+      ],
+    ],
     over: (["offer", ...(contract ? ["contract"] : [])] as const).map((s) => [
       s,
       has(s, "fixed_overtime") ?? has(s, "overtime"),
@@ -1985,6 +2033,7 @@ function App() {
                   run={run}
                   reading={reading}
                   note={!offer || r?.sample ? demo : t("অফার", "Offer")}
+                  official={!!r?.stated.boesl}
                   pick={select}
                   show={setSide}
                   t={t}
@@ -2514,10 +2563,15 @@ function App() {
                                     (r.directory?.validity
                                       ? " · " + r.directory.validity
                                       : "")
-                                  : t(
-                                      "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                                      "Agency licence unverified.",
-                                    )}
+                                  : r.stated.boesl && r.missingRL
+                                    ? t(
+                                        "কাগজে বোয়েসেলের নাম। boesl.gov.bd-তে মিলিয়ে নিন।",
+                                        "The paper names BOESL. Confirm on boesl.gov.bd.",
+                                      )
+                                    : t(
+                                        "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                                        "Agency licence unverified.",
+                                      )}
                   </p>
                   {r.directory && (
                     <p>
