@@ -162,6 +162,10 @@ Ajkei 50 hazar taka bkash koren. Money receipt pore dibo.</code></pre>
 <div class="tier"><b>Our data</b><span>PostgreSQL, or SQLite on a laptop</span><span>2,862 agencies (31 Dec 2026 copy)</span><span>50 job rows from 21 permissions</span><span>23 country guides</span></div>
 <div class="tier"><b>Outside services</b><span class="out">OEP</span><span class="out">RAIMS</span><span class="out">Probashi ministry</span><span class="out">Bing News RSS and newspapers</span><span class="out">Google Gemini, only after the user agrees</span></div>
 </div>
+<h3>Technology</h3>
+<div class="scroll"><table><thead><tr><th scope="col">Part</th><th scope="col">What we used</th></tr></thead><tbody><tr><td>Languages</td><td>TypeScript, Python, SQL, CSS, HTML, JavaScript, Shell</td></tr><tr><td>Frontend</td><td>React 19, Vite 7, Lucide icons, Anek Bangla font</td></tr><tr><td>Backend</td><td>Python 3.12, FastAPI, Uvicorn, Pydantic</td></tr><tr><td>Reading papers (OCR)</td><td>Tesseract 5 with tessdata_best, Pillow, pypdf, pypdfium2</td></tr><tr><td>Database</td><td>PostgreSQL through psycopg 3, or SQLite on a laptop</td></tr><tr><td>AI, optional</td><td>Google Gemini Flash, Flash-Lite and Flash-Lite TTS. It never decides a result</td></tr><tr><td>Deployment and tests</td><td>Docker, Docker Compose, Render, unittest, Node test runner, Playwright</td></tr></tbody></table></div>
+<h3>Where it is hosted</h3>
+<p>The live demo is one Docker container on Render's free plan in Singapore. The FastAPI server in it serves the React interface, the API and this page. PostgreSQL 15 runs inside the same container, is closed to the internet, and starts fresh on every restart. API keys are kept in Render's private settings and never reach the browser. The source code is on <a href="https://github.com/Muktaditbf/ProbashKhata">GitHub</a>.</p>
 <h3>Security</h3>
 <ul>
 <li>Uploads are read in a separate process with a time limit and are not kept.</li>
@@ -190,6 +194,12 @@ Ajkei 50 hazar taka bkash koren. Money receipt pore dibo.</code></pre>
 <li>A paid AI plan that does not train on users' papers.</li>
 <li>A named operator who answers objections and updates the rules.</li>
 </ol>
+<h3>Planned, not built yet</h3>
+<ul>
+<li><b>Official API,</b> so that every permission can be checked directly.</li>
+<li><b>NID and face match for people who report,</b> with consent and a legal basis, to cut false reports and trace repeat scams. We would keep only the result, not the photo.</li>
+<li><b>Early risk warnings and safer suggestions</b> from verified data. They would never call a person a fraud.</li>
+</ul>
 <h3>Who would run it</h3>
 <p>It should stay free for workers, reached through training centres, district employment offices and migrant groups, with public or donor funding. Agencies could pay to have permissions easy to check, but never to change a result. No partner has agreed to anything yet.</p>
 </section>
@@ -244,6 +254,7 @@ npm --prefix frontend test</code></pre>
 <p>Chose the problem and the users, set the scope and what the app may never claim, supplied test papers and scenarios, chose between design versions, tested the app and directed every change.</p>
 <h3>What AI tools did</h3>
 <p>Much of the code was written by AI tools under the team's direction. ChatGPT / OpenAI Codex helped with research, planning, the first interface, artwork, the API, accounts, the database, payslips, the loan schedule and tests. Claude Code wrote the wider permission data and matching, live look-up, warnings, news, voice, AI reading, the current design, accuracy tests, deployment and this page. Inside the app, Google Gemini handles speech, reads what a scan missed and sorts news stories. It never makes the result.</p>
+<p>The demo video uses an AI narrator (Google Gemini). Claude Code wrote its script and made the graphics and edit. The app scenes are recordings of the live app.</p>
 <h3>Libraries</h3>
 <p>React, TypeScript, Vite, Lucide, Anek Bangla (SIL OFL 1.1), FastAPI, Uvicorn, Pydantic, psycopg, Pillow, pypdf, pypdfium2, Tesseract 5 and tessdata_best. Checks use unittest, Playwright, Prettier and Ruff. Exact versions are in the repository's lock files.</p>
 </section>

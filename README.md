@@ -2,21 +2,37 @@
 
 # প্রবাসখাতা · ProbashKhata
 
-**Check an overseas job offer against government records before you pay.**
+### A broker wants your money today. Check the job offer first.
 
 টাকা দেওয়ার আগে বিদেশের চাকরির কাগজটা মিলিয়ে দেখুন।
 
+<a href="https://probashkhata.onrender.com"><img src="https://img.shields.io/badge/OPEN_THE_LIVE_APP-2743c9?style=for-the-badge&logo=render&logoColor=white" alt="Open the live app" height="46"></a>
+&nbsp;
+<a href="https://probashkhata.onrender.com/docs"><img src="https://img.shields.io/badge/READ_THE_DOCS-111a33?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Read the docs" height="46"></a>
+
+No sign-up needed. The free server sleeps, so the first visit can take about a minute. If you see an error page, wait a minute and reload.
+
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15_%7C_17-4169E1?logo=postgresql&logoColor=white)
+![Tesseract OCR](https://img.shields.io/badge/Tesseract_OCR-5-5A6AA5)
+![Google Gemini](https://img.shields.io/badge/Google_Gemini-optional-8E75B2?logo=googlegemini&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
+
 SEU CS Spark 2026, Round 1 · Domain B · SDG 10, target 10.7 (safe and responsible migration)
 
-### [Open the live app](https://probashkhata.onrender.com) · [Read the docs](https://probashkhata.onrender.com/docs)
-
-[Try it in 2 minutes](#try-it-in-2-minutes) · [Features](#features) · [How it works](#how-it-works) · [Architecture](#system-architecture) · [Test results](#what-we-measured) · [Limitations](#limitations-we-know-about) · [AI disclosure](#third-party-work-and-ai-disclosure)
+[Try it](#try-it-in-2-minutes) · [Features](#features) · [Tech stack](#tech-stack) · [Hosting](#where-everything-is-hosted) · [How it works](#how-it-works) · [Test results](#what-we-measured) · [Limitations](#limitations-we-know-about) · [AI disclosure](#third-party-work-and-ai-disclosure)
 
 </div>
 
 ![A pay mismatch found in the sample offer](docs/img/compare-en.jpg)
 
-*The fictional sample: the broker promises $345, the sample permission says $300.*
+*The fictional sample. The broker promises $345, the permission says $300. That gap turns 24 months of payback into 32, on a 24-month contract.*
+
+**In three steps:** show the paper, see what matches, then decide about the money.
 
 **Status: working pilot.** It is ready to try with invented papers. It has not been tested with real workers, and it has not had an outside security review.
 
@@ -103,6 +119,38 @@ Only saved cases need an account. There is one kind of user and **no admin panel
 
 These two exist only on the public demo server, hold only invented data, and are restored every five minutes if someone changes them. One user cannot open another user's cases.
 
+## Tech stack
+
+| Part | What we used | What it does here |
+|---|---|---|
+| **Languages** | TypeScript, Python, SQL, CSS, HTML, JavaScript, Shell | TypeScript for the interface, Python for the server and rules, SQL for the database, JavaScript for interface tests, Shell for deployment |
+| **Frontend** | React 19, Vite 7, Lucide icons, Anek Bangla font, hand-written CSS | One small bundle in Bangla and English, for cheap phones |
+| **Backend** | FastAPI, Uvicorn, Pydantic | The API. Every input has a checked shape and size |
+| **Reading papers (OCR)** | Tesseract 5 with the `tessdata_best` Bangla and English models, Pillow, pypdf, pypdfium2 | Cleans up photos and reads scans and PDFs on our own server |
+| **Database** | PostgreSQL through psycopg 3, or SQLite on a laptop | Accounts, saved cases and reports |
+| **AI, optional** | Google Gemini: Flash and Flash-Lite models, and Flash-Lite TTS | Speech to text, reading aloud, reading what a scan missed, sorting news. It never decides a result |
+| **Live data** | OEP, RAIMS, the expatriates' welfare ministry, Bing News RSS | Licences, circulars, notices and news |
+| **Deployment** | Docker, Docker Compose, Render | One container for the demo, Compose for a lasting server |
+| **Testing** | Python unittest, Node test runner, Playwright, Ruff, Prettier, GitHub Actions workflow | Server, interface and browser checks |
+
+Exact versions are in [`backend/requirements.lock`](backend/requirements.lock) and [`frontend/package.json`](frontend/package.json).
+
+## Where everything is hosted
+
+The live demo is **one Docker container on Render** (free plan, Singapore). It is described in [`render.yaml`](render.yaml), and a push to `main` is set to deploy it.
+
+| Part | Where it runs |
+|---|---|
+| **Frontend** | Built by Vite and served by the FastAPI server, at [probashkhata.onrender.com](https://probashkhata.onrender.com) |
+| **Backend and OCR** | The same container, under `/api` |
+| **Database** | PostgreSQL 15 inside the same container, closed to the internet. It starts fresh on every restart, so this is for the demo only |
+| **Docs page** | The same server, at [/docs](https://probashkhata.onrender.com/docs) |
+| **AI** | Google's Gemini service, called only from our server |
+| **Source code** | This GitHub repository |
+| **API keys** | Render's private settings. They are not in this repository and never reach the browser |
+
+For lasting data, [`backend/compose.yaml`](backend/compose.yaml) runs the app with its own PostgreSQL 17.
+
 ## How it works
 
 ```mermaid
@@ -151,15 +199,6 @@ flowchart TB
     API --> AI -.after the user agrees.-> GEM
     ENG --> REF
 ```
-
-| Layer | Technology | Why |
-|---|---|---|
-| Interface | React 19, TypeScript, Vite | One small bundle for cheap phones |
-| Server | Python 3.12, FastAPI, Pydantic | Every input has a checked shape and size |
-| Reading | Tesseract 5 with `tessdata_best`, pypdf, pypdfium2, Pillow | Free, and the paper stays on our server |
-| Data | PostgreSQL 17, or SQLite on a laptop | The same SQL runs on both |
-| AI, optional | Google Gemini | Speech, and reading what the scan missed |
-| Running it | Docker, Docker Compose, Render | One command for the full system |
 
 ### Code map
 
@@ -228,6 +267,12 @@ We have not measured money saved, time saved by workers, or how many offers in t
 4. A paid AI plan that does not train on users' papers.
 5. A named operator who answers objections and keeps the rules up to date.
 
+### Planned features, not built yet
+
+- **Official API.** Every permission could be checked directly instead of from our 50 typed rows.
+- **NID and face match for people who report,** with their consent and a legal basis. It should cut false reports and make repeat scams easier to trace. We would keep only the result of the match, not the photo.
+- **Early risk warnings and safer suggestions** built from verified data. They would show signs of risk and never call a person a fraud.
+
 ### Who would run it and pay for it
 
 It should stay free for workers. The plan is to reach them through training centres, district employment offices and migrant groups, with funding from a public or donor programme. Honest agencies could later pay to have their permissions easy to check, but could never pay to change a result. No partner has agreed to anything yet.
@@ -256,8 +301,8 @@ It should stay free for workers. The plan is to reach them through training cent
 You need Python 3.12, Node.js 22.12 or newer, and Tesseract 5 for scans.
 
 ```sh
-git clone https://github.com/Muktaditbf/HACKATHON.git
-cd HACKATHON
+git clone https://github.com/Muktaditbf/ProbashKhata.git
+cd ProbashKhata
 python3 scripts/setup.py
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
@@ -302,8 +347,9 @@ Browser checks need Playwright and a running server: `python frontend/tests/ui_c
 | ChatGPT / OpenAI Codex | Research, planning, first version of the interface, artwork and API, accounts, database, payslips, loan schedule, tests |
 | Claude Code (Anthropic) | Wider permission data, matching rules, live look-up, warnings, news, voice, AI reading, current design, accuracy tests, deployment, this README |
 | Google Gemini, inside the app | Speech, reading what a scan missed, sorting news stories. Never the result |
+| Demo video | The narrator is an AI voice (Google Gemini). Claude Code wrote the script and made the graphics and edit. The app scenes are recordings of the live app |
 
-**Libraries.** FastAPI, Uvicorn, Pydantic, Pillow, pypdf, pypdfium2, psycopg, React, TypeScript, Vite, Lucide icons and Anek Bangla (SIL OFL 1.1). Tesseract 5 with [tessdata_best](https://github.com/tesseract-ocr/tessdata_best). Checks use Playwright, Prettier and Ruff. Exact versions are in `backend/requirements.lock`, `backend/requirements-postgres.txt` and `frontend/package-lock.json`.
+**Libraries.** FastAPI, Uvicorn, Pydantic, Pillow, pypdf, pypdfium2, psycopg, React, TypeScript, Vite, Lucide icons and Anek Bangla (SIL OFL 1.1). Tesseract 5 with [tessdata_best](https://github.com/tesseract-ocr/tessdata_best). Checks use Playwright, Prettier and Ruff. Exact versions are in the lock files.
 
 **Services and data.** [OEP](https://www.oep.gov.bd/job-circulars), [RAIMS](https://raims.oep.gov.bd/agencies), [the expatriates' welfare ministry](https://probashi.gov.bd/pages/miscellaneous-infos), Bing News RSS and the newspapers' own pages. Each permission is linked on the `/docs` page. We have no affiliation with any of them.
 
@@ -318,7 +364,7 @@ No code from an older project was used. The full history is in `git log`.
 | Feasibility | [What production needs](#what-production-needs), [Who would run it](#who-would-run-it-and-pay-for-it) |
 | Real-world impact | [Impact](#impact) |
 | Function and reliability | [What we measured](#what-we-measured), [`test-files/`](test-files/README.md) |
-| Code and architecture | [System architecture](#system-architecture) |
+| Code and architecture | [Tech stack](#tech-stack), [Hosting](#where-everything-is-hosted), [System architecture](#system-architecture) |
 | Security | [Security and privacy](#security-and-privacy) |
 | Disclosures | [AI disclosure](#third-party-work-and-ai-disclosure), [Limitations](#limitations-we-know-about) |
 
