@@ -208,6 +208,24 @@ start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable
 """
 
 
+def u5_government(p):
+    """The first answer comes at once, then the government site fills in its column."""
+    held = []
+    p.route("**/api/live", lambda r: held.append(r))
+    p.goto(URL)
+    p.locator("#offer-text").fill("Malaysia. Blue Mill Sdn Bhd. Machine Operator, monthly basic salary MYR 2700")
+    p.locator(".box .primary").click()
+    p.locator(".live").get_by_text("খুঁজছি").wait_for()
+    held[0].fulfill(json={"state": "found", "at": "12:30", "count": 37, "agency": None, "circular": {
+        "notice": "JC-1", "date": None, "closes": "2026-11-08", "closed": True, "employer": "Blue Mill Sdn Bhd",
+        "jobs": ["Machine Operator"], "currency": "MYR", "pay": 1700, "high": 1700, "period": "monthly", "fee": "Free",
+        "url": "https://www.oep.gov.bd/job-circulars/blue", "sameJobs": True, "samePay": False, "otherName": False}})
+    p.locator(".say.bad").wait_for()
+    assert "MYR ১,৭০০" in p.locator(".board").inner_text() and "১২:৩০" in p.locator(".live").inner_text()
+    assert p.locator(".live a").get_attribute("href").endswith("/blue")
+    fits(p)
+
+
 def u6_server_voice(p):
     """With server voice on, a recording becomes text and a failure says so."""
     p.add_init_script(RECORDER)

@@ -27,6 +27,7 @@ from .receipts import receipt
 from .engine import Check, Budget, analyze, budget
 from .evidence import Confirmation, compare_basic, findings, payslip
 from .finance import FinancedBudget, project
+from .live import router as live
 from .voice import router as voice
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +58,7 @@ async def lifespan(app):
 app = FastAPI(title="ProbashKhata", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(router)
 app.include_router(voice)
+app.include_router(live)
 
 
 @app.exception_handler(RequestValidationError)

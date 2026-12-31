@@ -34,6 +34,13 @@ class Originals(TestCase):
         self.assertIsNone(stated("Employer: Red Mill\nCompany: Blue Mill")["employer"])
         self.assertEqual(stated("Agency: Star Overseas Ltd RL-12")["employer"], None)
 
+    def test_one_line_message(self):
+        text = "Brunei. Red Mill Sdn. Bhd. Monthly basic salary BND 600. Agency: BOESL RL-0147. Call today"
+        result = analyze(Check(offer=text))
+        self.assertEqual(result["localPay"], {"currency": "BND", "amount": 600.0})
+        self.assertEqual(result["stated"]["employer"], "Red Mill Sdn. Bhd.")
+        self.assertEqual(result["agencyStatus"], "listed")
+
     def test_two_different_rows_stay_open(self):
         self.assertIsNone(analyze(Check(offer=NOTICE.format(second="১৯০০")))["localPay"])
 

@@ -136,6 +136,7 @@ def agency_status(rl, offer, today):
         r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
         offer, re.I,
     )
+    names = [re.split(r"\b(?:rl|আরএল)\b", item, flags=re.I)[0].strip(" ,.-(") or item for item in names]
     latin = [item for item in names if re.search("[a-z]", item, re.I)]
     if any(trade_name(item) != trade_name(name) for item in latin):
         return "conflict"

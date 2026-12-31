@@ -43,7 +43,8 @@ def table_jobs(lines):
 def stated(text):
     lines = [line[:300] for line in normalize("NFC", text).splitlines()]
     names = list(labelled(EMPLOYER, lines)) or [
-        m[0].strip() for line in lines for m in COMPANY.finditer(line) if not AGENCY.search(m[0])]
+        # A message can hold the country and the company in one line, as in "Malaysia. Red Mill Sdn. Bhd."
+        re.split(r"(?<=[a-z]{3})(?<!sdn)(?<!pte)\.\s+(?=[A-Z])", m[0], flags=re.I)[-1].strip() for line in lines for m in COMPANY.finditer(line) if not AGENCY.search(m[0])]
     unique = {re.sub(r"\W+", "", name).casefold(): name for name in reversed(names)}
     jobs = list(dict.fromkeys([*labelled(JOB, lines), *table_jobs(lines)]))
     # Two employers leave it open which one is meant.

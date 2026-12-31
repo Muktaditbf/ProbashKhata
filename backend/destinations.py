@@ -108,7 +108,7 @@ NAMES = {code: re.compile(r"(?<![\w\u0980-\u09ff])(?:" + "|".join(
     re.escape(normalized(name)) for name in [c["en"], c["bn"], *c["aliases"]]
 ) + r")(?![\w\u0980-\u09ff])") for code, c in COUNTRIES.items()}
 LOCAL = {"SA": r"sar|সৌদি রিয়াল", "QA": r"qar|qr|কাতারি রিয়াল", "MY": r"myr|rm|রিঙ্গিত|আরএম",
-         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|দিরহাম"}
+         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|দিরহাম", "BN": r"bnd|b\$|ব্রুন(?:াই|েই) ডলার"}
 CURRENCY = {code: re.compile(r"(?<![a-z])(?:" + normalized(tokens) + r")(?![a-z])")
             for code, tokens in LOCAL.items()}
 AMOUNT = r"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d{1,8})(?:\.\d{1,2})?(?!\d|[.,]\d)"
@@ -149,7 +149,7 @@ def local_amount(raw, code):
         return dict(currency=COUNTRIES[code]["currency"], amount=value)
     if len(currencies) != 1:
         return None
-    line = next(s for s in re.split(r"[\n;|।]", text) if CURRENCY[code].search(s))
+    line = next(s for s in re.split(r"[\n;|।]|\.\s", text) if CURRENCY[code].search(s))
     if not PAY_LABEL.search(line) or UNCLEAR.search(line):
         return None
     token = CURRENCY[code].pattern

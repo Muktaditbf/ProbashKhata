@@ -22,6 +22,7 @@ It compares the paper in the worker's hand with the pay and the fee limit writte
 
 ## Capabilities and Constraints
 - 50 job rows from 21 permissions in 9 countries and a dated copy of 2,862 agency entries. No Gulf or Malaysian permission is included. One BOESL notice for Malaysia is held separately and was compared with the PDF on the state portal.
+- Every check also reads the public circular list on oep.gov.bd and the RAIMS agency register live, and keeps them for 30 minutes. Only those lists are downloaded. The worker's paper is compared on our own server and is never sent to those sites. If a site is down the saved copy is used and the screen says so.
 - Four outcomes only: matched, mismatch, missing, unverified. The app never says safe or fraud and gives no score.
 - Listed agency, confirmed representative and authority to collect money are three separate facts. The last two are never confirmed by the app.
 - Results come from text recognition and written rules, never from a generative model. There is no live government connection.

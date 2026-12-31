@@ -62,6 +62,13 @@ import "./style.css";
 type Anchor = { page: number; kind: string; quote: string };
 type Row = [string, string, number];
 type LocalAmount = { currency: string; amount: number };
+type Live = {
+  state: "found" | "none" | "offline" | "off";
+  at: string | null;
+  count: number | null;
+  circular: Report["circular"];
+  agency: { rl: string; name: string | null; at: string; status: string } | null;
+};
 type Report = {
   destination: string | null;
   mixedDestinations: boolean;
@@ -69,13 +76,18 @@ type Report = {
   stated: { employer: string | null; jobs: string[]; boesl: boolean };
   circular: {
     notice: string;
-    date: string;
+    date: string | null;
     closes: string;
     closed: boolean;
     employer: string;
     jobs: string[];
     currency: string;
     pay: number;
+    high?: number;
+    period?: string;
+    fee?: string;
+    otherName?: boolean;
+    paperPay?: number | null;
     url: string;
     sameJobs: boolean | null;
     samePay: boolean | null;
@@ -333,7 +345,7 @@ function PayFix({
 }
 // The server reads these currencies, so do not say that the pay is missing.
 const OTHER_MONEY =
-  /\b(?:myr|rm|sar|qar|qr|sgd|aed|dhs?)\b|রিঙ্গিত|আরএম|রি.{1,2}াল|দিরহাম/i;
+  /\b(?:myr|rm|sar|qar|qr|sgd|aed|bnd|dhs?)\b|রিঙ্গিত|আরএম|রি.{1,2}াল|দিরহাম/i;
 async function api(path: string, data: object) {
   const file = data instanceof File;
   const res = await fetch("/api/" + path, {
@@ -363,7 +375,19 @@ function App() {
   }>({});
   const [offer, setOffer] = state(""),
     [contract, setContract] = state(""),
-    [r, result] = state<Report | null>(null);
+    [checked, setChecked] = state<Report | null>(null),
+    [live, setLive] = state<Live | "wait" | null>(null);
+  const lookup = useRef(0);
+  const seenLive = live && live !== "wait" ? live : null;
+  // A notice we compared by its number stays first. The live list fills in the rest.
+  const r = checked && {
+    ...checked,
+    circular: checked.circular ?? seenLive?.circular ?? null,
+    agencyStatus:
+      seenLive?.agency && ["suspended", "cancelled", "server_locked", "expired"].includes(seenLive.agency.status)
+        ? seenLive.agency.status
+        : checked.agencyStatus,
+  };
   const [busy, setBusy] = state(false),
     [err, error] = state<Note | null>(null),
     [editing, edit] = state(false);
@@ -414,6 +438,7 @@ function App() {
   const n = (v: number) =>
     v.toLocaleString(en ? "en-IN" : "bn-BD", { maximumFractionDigits: 2 });
   const tk = (v: number) => "৳" + n(v);
+  const clock = (s: string | null) => (s ?? "").replace(/\d/g, (d) => n(+d));
   const home = screen === "home";
   const title = t("প্রবাসখাতা", "ProbashKhata");
   const demo = t("নমুনা তথ্য", "Sample data");
@@ -523,6 +548,18 @@ function App() {
   function changed() {
     setStale(true);
     confirm(false);
+  }
+  /** Show the first answer at once, then ask the government site. */
+  function result(x: Report | null, text = offer) {
+    const now = ++lookup.current;
+    setChecked(x);
+    setLive(x && !x.sample ? "wait" : null);
+    if (!x || x.sample) return;
+    api("live", { offer: text })
+      .catch(() => ({ state: "offline" }))
+      .then((found) => {
+        if (now === lookup.current) setLive(found as Live);
+      });
   }
   function clearDerived() {
     suggest(null);
@@ -656,7 +693,7 @@ function App() {
       try {
         const x: Report = await api("check", { offer: text, contract });
         if (now !== version.current) return;
-        result(x);
+        result(x, text);
         setTyped(null);
         setIncome(usdIncome(x));
       } catch {
@@ -1060,10 +1097,17 @@ function App() {
     if (x.circular) {
       list.push(
         t(
-          "এই নম্বরের বিজ্ঞপ্তি সরকারি ওয়েবসাইটে আছে। তবে যে কাগজটি দিয়েছে সে বোয়েসেলের লোক কি না, তা এতে জানা যায় না।",
+          "এই কাজের বিজ্ঞপ্তি সরকারি ওয়েবসাইটে আছে। তবে যে কাগজটি দিয়েছে সে বোয়েসেলের লোক কি না, তা এতে জানা যায় না।",
           "This notice is on the government website. That does not show whether the person who gave it to you works for BOESL.",
         ),
       );
+      if (x.circular.otherName)
+        list.push(
+          t(
+            `সরকারি পাতায় কোম্পানির নাম “${x.circular.employer}”। কাগজের নামের সঙ্গে মিলিয়ে নিন।`,
+            `The government page names the company “${x.circular.employer}”. Compare it with the paper.`,
+          ),
+        );
       const last = new Date(x.circular.closes + "T00:00").toLocaleDateString(
         en ? "en-GB" : "bn-BD",
         { day: "numeric", month: "long", year: "numeric" },
@@ -1453,9 +1497,17 @@ function App() {
       );
     const unknown: Cell = [t("পাওয়া যায়নি", "Not found"), true];
     // Our copy is small. Never suggest that the government itself has no record.
-    const absent: Cell = [t("আমাদের কাছে নেই", "Not in our copy"), true];
+    const absent: Cell = [
+      live === "wait"
+        ? t("খুঁজছি…", "Looking…")
+        : seenLive?.state === "none"
+          ? t("তালিকায় নেই", "Not on the list")
+          : t("আমাদের কাছে নেই", "Not in our copy"),
+      true,
+    ];
     const notice = r.circular;
     const tell = (same?: boolean | null): Tone => (same == null ? "nil" : same ? "ok" : "bad");
+    const free0 = !!notice && (!notice.fee || notice.fee === "Free");
     const posts = (list: string[]): Cell => [
       list.length > 1 ? t(`${n(list.length)}টি পদ`, `${list.length} jobs`) : list[0],
     ];
@@ -1488,11 +1540,19 @@ function App() {
       line(
         "pay",
         face === "g" && notice ? tell(notice.samePay) : gap == null ? "nil" : gap ? "bad" : "ok",
-        amount(offerPay, r.localPay),
+        amount(
+          offerPay,
+          r.localPay ??
+            (notice?.paperPay ? { currency: notice.currency, amount: notice.paperPay } : null),
+        ),
         p
           ? [p.currency === "USD" && p.low === p.high ? usd(p.low) : officialPay(r)[0]]
           : notice
-            ? [`${notice.currency} ${n(notice.pay)}`]
+            ? [
+                `${notice.currency} ${n(notice.pay)}` +
+                  (notice.high && notice.high > notice.pay ? "–" + n(notice.high) : "") +
+                  (notice.period === "daily" ? t(" দিনে", " a day") : ""),
+              ]
             : absent,
         amount(r.contractPay, r.localContractPay),
         gap ? signed(face === "g" ? gap : -gap) : undefined,
@@ -1500,9 +1560,13 @@ function App() {
       line("food", judge("food"), eat("offer"), blank, eat("contract")),
       line(
         "money",
-        rush || late ? "bad" : notice && has("offer", "no_worker_cost") ? "ok" : "nil",
+        rush || late ? "bad" : free0 && has("offer", "no_worker_cost") ? "ok" : "nil",
         asked,
-        notice ? [t("লাগবে না", "Nothing to pay")] : r.fee ? [t("সীমা ", "Limit ") + tk(r.fee.limit)] : blank,
+        free0
+          ? [t("লাগবে না", "Nothing to pay")]
+          : notice
+            ? [t("আবেদন ফি ", "Form fee ") + tk(parseInt(notice.fee ?? "0"))]
+            : r.fee ? [t("সীমা ", "Limit ") + tk(r.fee.limit)] : blank,
         cell(""),
       ),
     ];
@@ -1569,21 +1633,26 @@ function App() {
               "Which company and which job? Please write down the permission's memo number.",
             ),
           ];
+    const offered = x.circular;
+    const officialRange =
+      offered &&
+      `${offered.currency} ${n(offered.pay)}` +
+        (offered.high && offered.high > offered.pay ? "–" + n(offered.high) : "");
     if (row.key === "pay" && !c && x.circular && x.circular.samePay != null)
       return x.circular.samePay
         ? [
             t("বেতন মিলেছে", "The pay matches"),
             t(
-              "কাগজ আর সরকারি বিজ্ঞপ্তিতে একই মাসিক মূল বেতন লেখা।",
-              "The paper and the government notice state the same basic monthly pay.",
+              "কাগজ আর সরকারি বিজ্ঞপ্তিতে একই বেতন লেখা।",
+              "The paper and the government notice state the same pay.",
             ),
             t("এই বেতন কি চুক্তিতেও লেখা থাকবে?", "Will the contract state this pay too?"),
           ]
         : [
             t("বেতন মেলেনি", "The pay is different"),
             t(
-              `সরকারি বিজ্ঞপ্তিতে ${x.circular.currency} ${n(x.circular.pay)} লেখা। কাগজটি বদলানো হতে পারে।`,
-              `The government notice says ${x.circular.currency} ${x.circular.pay}. The paper may have been changed.`,
+              `সরকারি বিজ্ঞপ্তিতে ${officialRange} লেখা। কাগজটি বদলানো হতে পারে।`,
+              `The government notice says ${officialRange}. The paper may have been changed.`,
             ),
             t(
               "সরকারি বিজ্ঞপ্তিতে অন্য বেতন লেখা কেন? লিখে দিন।",
@@ -2037,7 +2106,11 @@ function App() {
                           : t("সরকারি বিজ্ঞপ্তিতে এই কাজ আছে। ", "This job is in a government notice. ")
                         : statuses[r.status] + t("। ", ". ")}
                       {r.circular ? (
-                        r.circular.closed
+                        r.circular.fee && r.circular.fee !== "Free"
+                          ? r.circular.closed
+                            ? t("আবেদনের সময় শেষ।", "Applications have closed.")
+                            : t("শুধু সরকারি সাইটে আবেদন করুন।", "Apply only on the government site.")
+                          : r.circular.closed
                           ? t(
                               "এতে টাকা লাগে না, আর আবেদনের সময় শেষ।",
                               "It costs nothing, and applications have closed.",
@@ -2077,6 +2150,37 @@ function App() {
                     </>
                   )}
                 </p>
+                {live && (live === "wait" || live.state !== "off") && (
+                  <p className="live" role="status">
+                    {live === "wait" ? (
+                      t("সরকারি ওয়েবসাইটে খুঁজছি…", "Looking on the government website…")
+                    ) : (
+                      <>
+                        {live.state === "found"
+                          ? t(
+                              `আজ ${clock(live.at)}-এ সরকারি ওয়েবসাইটে মিলিয়ে দেখা হয়েছে।`,
+                              `Checked on the government website today at ${live.at}.`,
+                            )
+                          : live.state === "none"
+                            ? t(
+                                `আজ ${clock(live.at)}-এ সরকারি ওয়েবসাইটের ${n(live.count!)}টি বিজ্ঞপ্তিতে এটি পাওয়া যায়নি। এতে ভুয়া প্রমাণ হয় না।`,
+                                `Not among the ${live.count} notices on the government website today at ${live.at}. That does not prove it is false.`,
+                              )
+                            : t(
+                                "সরকারি ওয়েবসাইট এখন খুলছে না। আমাদের রাখা কপি দিয়ে মিলিয়েছি।",
+                                "The government website is not answering. Compared with our saved copy.",
+                              )}{" "}
+                        <a
+                          href={(live.state === "found" && r.circular?.url) || "https://www.oep.gov.bd/job-circulars"}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t("নিজে দেখুন ↗", "See it yourself ↗")}
+                        </a>
+                      </>
+                    )}
+                  </p>
+                )}
                 <div className="row">
                   {counts.map(({ tone, hits }) => (
                     <button
@@ -2680,8 +2784,18 @@ function App() {
                       >
                         RAIMS ↗
                       </a>{" "}
-                      · {t("তথ্য নেওয়া হয়েছে", "Snapshot")} {r.directory.checked}
-                      {r.directory.stale &&
+                      ·{" "}
+                      {seenLive?.agency
+                        ? t(
+                            `আজ ${clock(seenLive.agency.at)}-এ দেখা`,
+                            `Checked today at ${seenLive.agency.at}`,
+                          ) +
+                          (seenLive.agency.status === "unlisted"
+                            ? t(" · এই আরএল নম্বর তালিকায় নেই", " · This RL number is not listed")
+                            : "")
+                        : t("তথ্য নেওয়া হয়েছে", "Snapshot") + " " + r.directory.checked}
+                      {!seenLive?.agency &&
+                        r.directory.stale &&
                         t(
                           " · মেয়াদ ও অবস্থা আবার যাচাই করুন",
                           " · Recheck the current licence status",
@@ -2705,7 +2819,7 @@ function App() {
                   </div>
                   {(r.clauses.some((c) => !isPayment(c)) ||
                     contract ||
-                    anchors.offer?.length) && (
+                    !!anchors.offer?.length) && (
                     <div className="card">
                       <h3>{t("কথা ও শর্ত", "Promises and terms")}</h3>
                       {r.clauses.filter((c) => !isPayment(c)).map(clauseLine)}

@@ -29,6 +29,8 @@ The app binds to loopback on the host. Terminate TLS at a reverse proxy and forw
 
 For managed PostgreSQL install backend/requirements-postgres.txt, enable PK_ENV=production, supply PK_ORIGIN and set PK_DATABASE_URL to a PostgreSQL URL with certificate validation. No production fallback to SQLite. Use a dedicated database. Run the migration job with a separate owner connection. Compose runs backend.provision once before starting the app. The job applies numbered migrations, provisions pk_runtime and grants only schema usage, read access to migrations and the three destination tables, and read/write access to the four operational tables. The server checks its role and schema version before starting. Never supply the database owner URL to the web process. With hosted PostgreSQL, arrange equivalent grants with the database operator. Rehearse upgrades on a restored snapshot first.
 
+The app fetches https://www.oep.gov.bd and https://raims.oep.gov.bd over HTTPS during checks, so allow outbound access. Test from the host, because those sites may refuse foreign addresses. Set PK_LIVE=0 to turn the live look off.
+
 ## Verification environments
 
 Run the same ASGI API suite against PostgreSQL by installing backend/requirements-postgres.txt and setting PK_TEST_POSTGRES_URL to a disposable loopback database called pk_test. Each test creates a uniquely named schema and drops only that schema on cleanup. Use `python -m unittest backend.tests.test_api -v`. Leave the variable unset for local SQLite.
