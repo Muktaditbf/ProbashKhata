@@ -5,6 +5,8 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+from .destinations import ensure_snapshot
+
 MIGRATIONS = Path(__file__).with_name("migrations")
 
 
@@ -90,6 +92,7 @@ class Database:
                 raise RuntimeError("Database and application versions differ")
             for table in ("accounts", "sessions", "cases", "auth_limits"):
                 execute("SELECT 1 FROM " + table + " LIMIT 1")
+            ensure_snapshot(execute)
 
     def migrate(self):
         with self.transaction(write=True) as execute:
@@ -103,6 +106,7 @@ class Database:
                         if statement.strip():
                             execute(statement)
                     execute("INSERT INTO migrations(name) VALUES (?)", (path.name,))
+            ensure_snapshot(execute, install=True)
 
 
 if __name__ == "__main__":

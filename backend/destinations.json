@@ -1,0 +1,847 @@
+{
+  "checked": "2026-12-31",
+  "sources": {
+    "bmet": [
+      "BMET · BBS §7.2",
+      "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bbs/2026/5/7ae37666-1a95-4407-aaeb-abbf742236d1.pdf#page=43"
+    ],
+    "employment": [
+      "BMET · Bangladesh Bank FY 2025–26, Annex 1",
+      "https://www.bb.org.bd/pub/quaterly/remittance_earnings/remittance%20april-june%20fy26_final.pdf#page=12"
+    ],
+    "transfers": [
+      "Bangladesh Bank FY 2025–26, Annex 2",
+      "https://www.bb.org.bd/pub/quaterly/remittance_earnings/remittance%20april-june%20fy26_final.pdf#page=13"
+    ],
+    "costs": [
+      "BBS · Cost of Migration Survey 2020, Key Findings",
+      "https://www.ilo.org/sites/default/files/wcmsp5/groups/public/%40asia/%40ro-bangkok/%40ilo-dhaka/documents/publication/wcms_766198.pdf#page=175"
+    ],
+    "sa_contract": [
+      "HRSD · Art. 37, 40",
+      "https://www.hrsd.gov.sa/en/%D8%AA%D9%88%D8%B8%D9%8A%D9%81-%D8%BA%D9%8A%D8%B1-%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D9%8A%D9%86"
+    ],
+    "sa_hours": [
+      "HRSD · Art. 98, 100",
+      "https://www.hrsd.gov.sa/en/knowledge-centre/articles/312"
+    ],
+    "qiwa": [
+      "HRSD · Qiwa",
+      "https://www.hrsd.gov.sa/en/ministry-services/services/%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9-%D8%A7%D9%84%D8%B9%D9%82%D9%88%D8%AF"
+    ],
+    "qa_pay": [
+      "Qatar MOL · 25/2020, Art. 1–2",
+      "https://www.mol.gov.qa/admin/LawsDocuments/Decision%20of%20the%20Minister%20of%20Administrative%20Development%2C%20Labor%20and%20Social%20Affairs%20No.%20%2825%29%20of%202020%20on%20Determining%20the%20Minimum%20Wage%20for%20Workers%20and%20Domestic%20Workers.pdf#page=2"
+    ],
+    "my_pay": [
+      "JTK Sarawak · Minimum Wages Order 2024, FAQ 2–4",
+      "https://www.jtkswk.gov.my/v2/?lang=en&page_id=3817"
+    ],
+    "sg_pay": [
+      "MOM · NTS Occupation List",
+      "https://www.mom.gov.sg/passes-and-permits/work-permit-for-foreign-worker/sector-specific-rules/non-traditional-sources-occupation-list"
+    ],
+    "sg_permit": [
+      "MOM · Work Permit",
+      "https://www.mom.gov.sg/en/passes-and-permits/work-permit-for-foreign-worker/key-facts"
+    ],
+    "sg_check": [
+      "MOM · Work pass status",
+      "https://www.mom.gov.sg/eservices/services/check-work-pass-and-application-status"
+    ],
+    "ae_hours": [
+      "UAE · 33/2021, Art. 17",
+      "https://u.ae/-/media/Documents-2023/Federal-DecreeLaw-No-33-of-2021-Regarding-the-Regulation-of-Employment-Relationship-and-its-amendmen.pdf#page=23"
+    ],
+    "ae_check": [
+      "MOHRE · Offer inquiry",
+      "https://receipts.mohre.gov.ae/OfferInquiry/Index"
+    ],
+    "my_check": [
+      "JTKSM · §60K",
+      "https://jtksm.gov.my/en/frequently-asked-questions/foreign-workers-employment/foreign-workers-employment"
+    ],
+    "qa_check": [
+      "Qatar GCO · Labour reform",
+      "https://www.gco.gov.qa/en/media-centre/in-focus/labour-reform/"
+    ]
+  },
+  "countries": [
+    {
+      "code": "SA",
+      "en": "Saudi Arabia",
+      "bn": "সৌদি আরব",
+      "currency": "SAR",
+      "aliases": [
+        "KSA",
+        "সৌদি",
+        "সৌদিতে",
+        "সৌদি আরবে",
+        "السعودية",
+        "Riyadh",
+        "Jeddah",
+        "রিয়াদ",
+        "জেদ্দা"
+      ],
+      "placements": {
+        "2000": 144618,
+        "2001": 137248,
+        "2002": 163269,
+        "2003": 162131,
+        "2004": 139031,
+        "2005": 80425,
+        "2006": 109513,
+        "2007": 204112,
+        "2008": 132124,
+        "2009": 14666,
+        "2010": 7069,
+        "2011": 15030,
+        "2012": 21232,
+        "2013": 12654,
+        "2014": 10657,
+        "2015": 58270,
+        "2016": 143913,
+        "2017": 551308,
+        "2018": 257317,
+        "2019": 399000,
+        "2020": 161726,
+        "2021": 457227,
+        "2022": 612418,
+        "2023": 497674,
+        "2024": 628564,
+        "2025": 755209,
+        "2026-H1": 214570
+      },
+      "remittances": {
+        "2021-22": 4541.96,
+        "2022-23": 3765.2,
+        "2023-24": 2741.38,
+        "2024-25": 4264.36,
+        "2025-26": 5849.05
+      },
+      "survey": {
+        "cost": 436366,
+        "monthlyEarnings": 22140,
+        "costRatio": 19.7
+      },
+      "guidance": [
+        [
+          "sa_contract",
+          "For non-Saudis covered by the Labour Law, check the written fixed-term contract. Article 40 puts recruitment, residence and work permit costs and renewals on the employer.",
+          "শ্রম আইনের আওতায় বিদেশি কর্মীর লিখিত নির্দিষ্ট মেয়াদের চুক্তি দেখুন। ৪০ ধারা অনুযায়ী নিয়োগ, ইকামা ও কাজের অনুমতির খরচ এবং নবায়ন ফি নিয়োগকর্তার।"
+        ],
+        [
+          "sa_hours",
+          "Ordinary limits depend on the schedule, 8 hours daily or 48 weekly. For Muslims in Ramadan these become 6 or 36. Shift exceptions apply.",
+          "সাধারণ সময়সূচিতে দৈনিক ৮ বা সাপ্তাহিক ৪৮ ঘণ্টা সীমা। রমজানে মুসলিমদের জন্য ৬ বা ৩৬ ঘণ্টা। শিফটে ব্যতিক্রম আছে।"
+        ],
+        [
+          "qiwa",
+          "Review the contract in Qiwa Afrad. Request corrections before accepting.",
+          "কিওয়া আফরাদে চুক্তি দেখুন। সম্মতির আগে প্রয়োজনে সংশোধন চান।"
+        ]
+      ]
+    },
+    {
+      "code": "QA",
+      "en": "Qatar",
+      "bn": "কাতার",
+      "currency": "QAR",
+      "aliases": [
+        "কাতারে",
+        "Doha",
+        "দোহা",
+        "قطر"
+      ],
+      "placements": {
+        "2000": 1433,
+        "2001": 223,
+        "2002": 552,
+        "2003": 94,
+        "2004": 1268,
+        "2005": 2114,
+        "2006": 7691,
+        "2007": 15130,
+        "2008": 25548,
+        "2009": 11672,
+        "2010": 12085,
+        "2011": 13168,
+        "2012": 28801,
+        "2013": 57584,
+        "2014": 87575,
+        "2015": 123965,
+        "2016": 120382,
+        "2017": 82012,
+        "2018": 76560,
+        "2019": 50292,
+        "2020": 3608,
+        "2021": 11158,
+        "2022": 24447,
+        "2023": 56148,
+        "2024": 74422,
+        "2025": 107703,
+        "2026-H1": 29088
+      },
+      "remittances": {
+        "2021-22": 1346.47,
+        "2022-23": 1452.69,
+        "2023-24": 1149.95,
+        "2024-25": 1205.38,
+        "2025-26": 1558.58
+      },
+      "survey": {
+        "cost": 402478,
+        "monthlyEarnings": 22293,
+        "costRatio": 18.1
+      },
+      "guidance": [
+        [
+          "qa_pay",
+          "Under Decision 25/2020, including domestic workers, monthly basic pay is at least QAR 1,000. Check food and housing separately.",
+          "২০২০ সালের ২৫ নম্বর সিদ্ধান্তে গৃহকর্মীসহ কর্মীদের ন্যূনতম মাসিক মূল বেতন ১,০০০ কাতারি রিয়াল। খাবার ও বাসস্থান আলাদা করে দেখুন।"
+        ],
+        [
+          "qa_check",
+          "If adequate housing is missing, check for at least QAR 500 a month. If food is missing, check for at least QAR 300 a month.",
+          "উপযুক্ত বাসস্থান না দিলে মাসে অন্তত ৫০০ এবং খাবার না দিলে অন্তত ৩০০ কাতারি রিয়াল ভাতা দেখুন।"
+        ]
+      ],
+      "thresholds": {
+        "basic": 1000,
+        "housing": 500,
+        "food": 300
+      }
+    },
+    {
+      "code": "MY",
+      "en": "Malaysia",
+      "bn": "মালয়েশিয়া",
+      "currency": "MYR",
+      "aliases": [
+        "মালয়েশিয়ায়",
+        "Kuala Lumpur",
+        "কুয়ালালামপুর"
+      ],
+      "placements": {
+        "2000": 17237,
+        "2001": 4921,
+        "2002": 85,
+        "2003": 28,
+        "2004": 224,
+        "2005": 2911,
+        "2006": 20469,
+        "2007": 273201,
+        "2008": 131762,
+        "2009": 12402,
+        "2010": 919,
+        "2011": 742,
+        "2012": 804,
+        "2013": 3853,
+        "2014": 5134,
+        "2015": 30483,
+        "2016": 40126,
+        "2017": 99787,
+        "2018": 175927,
+        "2019": 545,
+        "2020": 125,
+        "2021": 28,
+        "2022": 50090,
+        "2023": 351683,
+        "2024": 93632,
+        "2025": 3066,
+        "2026-H1": 789
+      },
+      "remittances": {
+        "2021-22": 1021.85,
+        "2022-23": 1125.9,
+        "2023-24": 1607.71,
+        "2024-25": 2804.81,
+        "2025-26": 3403.67
+      },
+      "survey": {
+        "cost": 404448,
+        "monthlyEarnings": 23896,
+        "costRatio": 16.9
+      },
+      "guidance": [
+        [
+          "my_pay",
+          "The 2024 order applies across private employers from 1 August 2025, including foreign workers except domestic workers and apprentices. Minimum pay is RM 1,700 monthly or RM 8.72 hourly. Daily rates are RM 65.38, 78.46 or 98.08 for 6, 5 or 4 days per week respectively.",
+          "২০২৪ সালের আদেশ ১ আগস্ট ২০২৫ থেকে বেসরকারি প্রতিষ্ঠানে বিদেশি কর্মীদেরও প্রযোজ্য। গৃহকর্মী ও শিক্ষানবিশ বাদ। ন্যূনতম মাসে ১,৭০০ বা ঘণ্টায় ৮.৭২ রিঙ্গিত। সপ্তাহে ৬, ৫ বা ৪ দিনের জন্য দৈনিক যথাক্রমে ৬৫.৩৮, ৭৮.৪৬ বা ৯৮.০৮ রিঙ্গিত।"
+        ],
+        [
+          "my_check",
+          "For Peninsular Malaysia, ask for the employer’s prior approval under section 60K.",
+          "উপদ্বীপ মালয়েশিয়ায় নিয়োগকর্তার ৬০কে ধারার পূর্বানুমতি দেখতে চান।"
+        ]
+      ],
+      "thresholds": {
+        "basic": 1700,
+        "hourly": 8.72,
+        "daily6": 65.38,
+        "daily5": 78.46,
+        "daily4": 98.08
+      }
+    },
+    {
+      "code": "SG",
+      "en": "Singapore",
+      "bn": "সিঙ্গাপুর",
+      "currency": "SGD",
+      "aliases": [
+        "সিঙ্গাপুরে"
+      ],
+      "placements": {
+        "2000": 11095,
+        "2001": 9615,
+        "2002": 6856,
+        "2003": 5304,
+        "2004": 6948,
+        "2005": 9651,
+        "2006": 20139,
+        "2007": 38324,
+        "2008": 56581,
+        "2009": 39581,
+        "2010": 39053,
+        "2011": 48666,
+        "2012": 58657,
+        "2013": 60057,
+        "2014": 54750,
+        "2015": 55523,
+        "2016": 54730,
+        "2017": 40401,
+        "2018": 41393,
+        "2019": 49829,
+        "2020": 10085,
+        "2021": 27875,
+        "2022": 64383,
+        "2023": 53265,
+        "2024": 56878,
+        "2025": 70835,
+        "2026-H1": 36307
+      },
+      "remittances": {
+        "2021-22": 385.24,
+        "2022-23": 423.32,
+        "2023-24": 632.26,
+        "2024-25": 980.3,
+        "2025-26": 1493.92
+      },
+      "survey": {
+        "cost": 574241,
+        "monthlyEarnings": 38129,
+        "costRatio": 15.1
+      },
+      "guidance": [
+        [
+          "sg_pay",
+          "Bangladesh is included in the NTS Occupation List route for specific manufacturing and service jobs. Check the listed role and employer requirements. The fixed monthly minimum on this route is SGD 2,000.",
+          "নির্দিষ্ট উৎপাদন ও সেবা খাতে এনটিএস পেশা তালিকায় বাংলাদেশ অন্তর্ভুক্ত। পেশা ও নিয়োগকর্তার শর্ত দেখুন। এই ব্যবস্থায় নির্ধারিত মাসিক বেতন অন্তত ২,০০০ সিঙ্গাপুরি ডলার।"
+        ],
+        [
+          "sg_permit",
+          "Other Work Permits have different conditions. There is no general Work Permit qualifying salary.",
+          "অন্য ওয়ার্ক পারমিটে শর্ত ভিন্ন। সব ওয়ার্ক পারমিটের জন্য একক ন্যূনতম বেতন শর্ত নেই।"
+        ],
+        [
+          "sg_check",
+          "Check your application or work pass with MOM.",
+          "এমওএমের মাধ্যমে আবেদন বা ওয়ার্ক পাস যাচাই করুন।"
+        ]
+      ],
+      "thresholds": {
+        "ntsFixed": 2000
+      }
+    },
+    {
+      "code": "AE",
+      "en": "United Arab Emirates",
+      "bn": "সংযুক্ত আরব আমিরাত",
+      "currency": "AED",
+      "aliases": [
+        "UAE",
+        "U.A.E.",
+        "Dubai",
+        "Abu Dhabi",
+        "Sharjah",
+        "দুবাই",
+        "দুবাইয়ে",
+        "আবুধাবি",
+        "আমিরাত",
+        "শারজাহ",
+        "الإمارات"
+      ],
+      "placements": {
+        "2000": 34034,
+        "2001": 16252,
+        "2002": 25462,
+        "2003": 37346,
+        "2004": 47012,
+        "2005": 61978,
+        "2006": 130204,
+        "2007": 226392,
+        "2008": 419355,
+        "2009": 258348,
+        "2010": 203308,
+        "2011": 282734,
+        "2012": 215452,
+        "2013": 14241,
+        "2014": 24232,
+        "2015": 25271,
+        "2016": 8131,
+        "2017": 4135,
+        "2018": 3235,
+        "2019": 3318,
+        "2020": 1082,
+        "2021": 29202,
+        "2022": 101775,
+        "2023": 98422,
+        "2024": 47166,
+        "2025": 13754,
+        "2026-H1": 9340
+      },
+      "remittances": {
+        "2021-22": 2071.85,
+        "2022-23": 3033.9,
+        "2023-24": 4600.2,
+        "2024-25": 4168.18,
+        "2025-26": 4247.56
+      },
+      "guidance": [
+        [
+          "ae_hours",
+          "Under Article 17, normal private-sector hours are 8 per day or 48 per week. Some sectors and categories have different limits.",
+          "১৭ ধারা অনুযায়ী বেসরকারি খাতে সাধারণ কর্মসময় দিনে ৮ বা সপ্তাহে ৪৮ ঘণ্টা। কিছু খাত ও শ্রেণিতে সীমা ভিন্ন।"
+        ],
+        [
+          "ae_check",
+          "For a MOHRE offer, use the ministry’s inquiry service and compare the employer, occupation and pay.",
+          "মোহরের আওতায় অফার হলে মন্ত্রণালয়ের সেবায় নিয়োগকর্তা, পেশা ও বেতন মিলিয়ে দেখুন।"
+        ]
+      ]
+    },
+    {
+      "code": "OM",
+      "en": "Oman",
+      "bn": "ওমান",
+      "currency": "OMR",
+      "aliases": [],
+      "placements": {
+        "2000": 5258,
+        "2001": 4561,
+        "2002": 3854,
+        "2003": 4029,
+        "2004": 4435,
+        "2005": 4827,
+        "2006": 8082,
+        "2007": 17478,
+        "2008": 52896,
+        "2009": 41704,
+        "2010": 42641,
+        "2011": 135260,
+        "2012": 170326,
+        "2013": 134028,
+        "2014": 105748,
+        "2015": 129859,
+        "2016": 188247,
+        "2017": 89074,
+        "2018": 72504,
+        "2019": 72654,
+        "2020": 21071,
+        "2021": 55009,
+        "2022": 179612,
+        "2023": 127883,
+        "2024": 358,
+        "2025": 671,
+        "2026-H1": 36
+      },
+      "remittances": {
+        "2021-22": 897.4,
+        "2022-23": 790.6,
+        "2023-24": 1122.02,
+        "2024-25": 1634.74,
+        "2025-26": 2048.17
+      },
+      "survey": {
+        "cost": 308047,
+        "monthlyEarnings": 19177,
+        "costRatio": 16.1
+      }
+    },
+    {
+      "code": "KW",
+      "en": "Kuwait",
+      "bn": "কুয়েত",
+      "currency": "KWD",
+      "aliases": [],
+      "placements": {
+        "2000": 594,
+        "2001": 5341,
+        "2002": 15769,
+        "2003": 26722,
+        "2004": 41108,
+        "2005": 47029,
+        "2006": 35775,
+        "2007": 4212,
+        "2008": 319,
+        "2009": 10,
+        "2010": 48,
+        "2011": 29,
+        "2012": 2,
+        "2013": 6,
+        "2014": 3094,
+        "2015": 17472,
+        "2016": 39188,
+        "2017": 49604,
+        "2018": 27637,
+        "2019": 12299,
+        "2020": 1744,
+        "2021": 1848,
+        "2022": 20422,
+        "2023": 36548,
+        "2024": 33031,
+        "2025": 42738,
+        "2026-H1": 10789
+      },
+      "remittances": {
+        "2021-22": 1689.59,
+        "2022-23": 1555.2,
+        "2023-24": 1496.66,
+        "2024-25": 1623.89,
+        "2025-26": 1763.78
+      }
+    },
+    {
+      "code": "BH",
+      "en": "Bahrain",
+      "bn": "বাহরাইন",
+      "currency": "BHD",
+      "aliases": [],
+      "placements": {
+        "2000": 4637,
+        "2001": 4371,
+        "2002": 5421,
+        "2003": 7482,
+        "2004": 9194,
+        "2005": 10716,
+        "2006": 16355,
+        "2007": 16433,
+        "2008": 13182,
+        "2009": 28426,
+        "2010": 21824,
+        "2011": 13928,
+        "2012": 21777,
+        "2013": 25155,
+        "2014": 23378,
+        "2015": 20720,
+        "2016": 72167,
+        "2017": 19318,
+        "2018": 811,
+        "2019": 133,
+        "2020": 3,
+        "2021": 11,
+        "2022": 10,
+        "2023": 1,
+        "2025": 6,
+        "2026-H1": 1
+      },
+      "remittances": {
+        "2021-22": 566.61,
+        "2022-23": 528.26,
+        "2023-24": 639.16,
+        "2024-25": 761.07,
+        "2025-26": 773.67
+      }
+    },
+    {
+      "code": "JO",
+      "en": "Jordan",
+      "bn": "জর্ডান",
+      "currency": "JOD",
+      "aliases": [],
+      "placements": {
+        "2006": 2822,
+        "2007": 494,
+        "2008": 682,
+        "2009": 1691,
+        "2010": 2235,
+        "2011": 4387,
+        "2012": 11726,
+        "2013": 21383,
+        "2014": 20338,
+        "2015": 22093,
+        "2016": 23017,
+        "2017": 20449,
+        "2018": 9724,
+        "2019": 20347,
+        "2020": 3769,
+        "2021": 13816,
+        "2022": 12231,
+        "2023": 8626,
+        "2024": 15413,
+        "2025": 11275,
+        "2026-H1": 9197
+      }
+    },
+    {
+      "code": "IT",
+      "en": "Italy",
+      "bn": "ইতালি",
+      "currency": "EUR",
+      "aliases": [],
+      "placements": {
+        "2002": 19,
+        "2003": 28,
+        "2004": 550,
+        "2005": 950,
+        "2006": 1428,
+        "2007": 10950,
+        "2008": 6928,
+        "2009": 5339,
+        "2010": 6726,
+        "2011": 7624,
+        "2012": 9280,
+        "2013": 4792,
+        "2014": 856,
+        "2015": 44,
+        "2016": 3,
+        "2017": 1,
+        "2019": 2,
+        "2020": 0,
+        "2021": 653,
+        "2022": 7594,
+        "2023": 16879,
+        "2024": 1164,
+        "2025": 9365,
+        "2026-H1": 4755
+      },
+      "remittances": {
+        "2021-22": 1054.2,
+        "2022-23": 1185.9,
+        "2023-24": 1461.59,
+        "2024-25": 1652.57,
+        "2025-26": 2052.16
+      }
+    },
+    {
+      "code": "KR",
+      "en": "South Korea",
+      "bn": "দক্ষিণ কোরিয়া",
+      "currency": "KRW",
+      "aliases": [],
+      "placements": {
+        "2000": 990,
+        "2001": 1561,
+        "2002": 28,
+        "2003": 3771,
+        "2004": 215,
+        "2005": 223,
+        "2006": 992,
+        "2007": 39,
+        "2008": 1521,
+        "2009": 1474,
+        "2010": 2699,
+        "2011": 2021,
+        "2012": 1447,
+        "2013": 2121,
+        "2014": 1748,
+        "2015": 2359,
+        "2016": 1980,
+        "2017": 1829,
+        "2018": 2287,
+        "2019": 1647,
+        "2020": 208,
+        "2021": 108,
+        "2022": 5910,
+        "2023": 4996,
+        "2024": 3038,
+        "2025": 2436,
+        "2026-H1": 642
+      }
+    },
+    {
+      "code": "MU",
+      "en": "Mauritius",
+      "bn": "মরিশাস",
+      "currency": "MUR",
+      "aliases": [],
+      "placements": {
+        "2023": 1201,
+        "2024": 7,
+        "2025": 31
+      }
+    },
+    {
+      "code": "BN",
+      "en": "Brunei",
+      "bn": "ব্রুনাই",
+      "currency": "BND",
+      "aliases": [],
+      "placements": {
+        "2023": 1081,
+        "2024": 205,
+        "2025": 2382
+      }
+    },
+    {
+      "code": "GB",
+      "en": "United Kingdom",
+      "bn": "যুক্তরাজ্য",
+      "currency": "GBP",
+      "aliases": [
+        "UK"
+      ],
+      "placements": {
+        "2023": 10383,
+        "2024": 3550,
+        "2025": 442
+      },
+      "remittances": {
+        "2021-22": 2039.23,
+        "2022-23": 2080.4,
+        "2023-24": 2793.11,
+        "2024-25": 3168.59,
+        "2025-26": 5072.01
+      }
+    },
+    {
+      "code": "LB",
+      "en": "Lebanon",
+      "bn": "লেবানন",
+      "currency": "LBP",
+      "aliases": [],
+      "placements": {
+        "2006": 0,
+        "2007": 3541,
+        "2008": 8444,
+        "2009": 13941,
+        "2010": 17208,
+        "2011": 19166,
+        "2012": 14864,
+        "2013": 15098,
+        "2014": 16640,
+        "2015": 19113,
+        "2016": 15095,
+        "2017": 8327,
+        "2018": 5991,
+        "2019": 4863,
+        "2020": 488,
+        "2021": 235,
+        "2022": 858,
+        "2023": 2594,
+        "2024": 4225,
+        "2025": 4044,
+        "2026-H1": 1461
+      }
+    },
+    {
+      "code": "JP",
+      "en": "Japan",
+      "bn": "জাপান",
+      "currency": "JPY",
+      "aliases": [],
+      "placements": {
+        "2023": 967,
+        "2024": 1088,
+        "2025": 1563
+      },
+      "remittances": {
+        "2021-22": 69.29,
+        "2022-23": 112.99,
+        "2023-24": 76.63,
+        "2024-25": 105.94,
+        "2025-26": 94.73
+      }
+    },
+    {
+      "code": "SD",
+      "en": "Sudan",
+      "bn": "সুদান",
+      "currency": "SDG",
+      "aliases": [],
+      "placements": {
+        "2023": 270,
+        "2024": 55,
+        "2025": 207
+      }
+    },
+    {
+      "code": "LY",
+      "en": "Libya",
+      "bn": "লিবিয়া",
+      "currency": "LYD",
+      "aliases": [],
+      "placements": {
+        "2023": 367,
+        "2024": 782,
+        "2025": 100
+      }
+    },
+    {
+      "code": "IQ",
+      "en": "Iraq",
+      "bn": "ইরাক",
+      "currency": "IQD",
+      "aliases": [],
+      "placements": {
+        "2023": 92,
+        "2024": 68,
+        "2025": 6465
+      }
+    },
+    {
+      "code": "EG",
+      "en": "Egypt",
+      "bn": "মিশর",
+      "currency": "EGP",
+      "aliases": [],
+      "placements": {
+        "2023": 39
+      }
+    },
+    {
+      "code": "DE",
+      "en": "Germany",
+      "bn": "জার্মানি",
+      "currency": "EUR",
+      "aliases": [],
+      "remittances": {
+        "2021-22": 83.5,
+        "2022-23": 112.27,
+        "2023-24": 124.76,
+        "2024-25": 180.62,
+        "2025-26": 152.27
+      }
+    },
+    {
+      "code": "AU",
+      "en": "Australia",
+      "bn": "অস্ট্রেলিয়া",
+      "currency": "AUD",
+      "aliases": [],
+      "remittances": {
+        "2021-22": 128.54,
+        "2022-23": 130.39,
+        "2023-24": 116.38,
+        "2024-25": 177.1,
+        "2025-26": 258.16
+      }
+    },
+    {
+      "code": "US",
+      "en": "United States",
+      "bn": "যুক্তরাষ্ট্র",
+      "currency": "USD",
+      "aliases": [
+        "USA"
+      ],
+      "remittances": {
+        "2021-22": 3438.41,
+        "2022-23": 3522,
+        "2023-24": 2961.65,
+        "2024-25": 4733.13,
+        "2025-26": 3013.19
+      }
+    }
+  ]
+}

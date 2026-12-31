@@ -188,7 +188,7 @@ export function ReceiptImport({
               )}
             </small>
             <button
-              className="button outline"
+              className="button"
               onClick={() => {
                 apply(
                   [f.date, f.purpose, f.recipient]

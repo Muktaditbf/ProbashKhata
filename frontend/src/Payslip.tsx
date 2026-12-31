@@ -156,7 +156,7 @@ export default function Payslip({
                   )}
                 </label>
                 <button
-                  className="button outline"
+                  className="button"
                   disabled={!checked}
                   onClick={confirm}
                 >

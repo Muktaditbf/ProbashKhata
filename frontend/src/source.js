@@ -55,28 +55,3 @@ export function glance(text) {
     late: /রসিদ পরে|রশিদ পরে|receipt later/i.test(text),
   };
 }
-
-/**
- * Up to seven short lines for the drawn paper. Marked words always make the cut.
- * @param {string} text
- * @param {number | null} pay
- * @param {{ kind: string, quote: string }[]} clauses
- * @returns {{ text: string, kind: string }[]}
- */
-export function paperLines(text, pay, clauses) {
-  const lines = text
-    .split(/\n|\s\|\s|(?<=[।;])\s*|(?<=\.)\s+/)
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const hit = findAmount(part, pay);
-      const clause = clauses.find((c) => part.includes(c.quote));
-      const at = hit ? hit.start : clause ? part.indexOf(clause.quote) : 0;
-      return {
-        text: at > 20 ? "…" + part.slice(at - 12) : part.slice(0, 80),
-        kind: hit ? "pay" : clause ? clause.kind : "",
-      };
-    });
-  const order = lines.map((_, i) => i).sort((a, b) => Number(!lines[a].kind) - Number(!lines[b].kind) || a - b);
-  return order.slice(0, 7).sort((a, b) => a - b).map((i) => lines[i]);
-}

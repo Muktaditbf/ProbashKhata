@@ -4,6 +4,7 @@ Usage: python frontend/tests/ui_check.py [check name ...]
 """
 
 import os
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -37,7 +38,7 @@ def submit(p, text):
     p.goto(URL)
     p.locator("#offer-text").fill(text)
     p.locator(".box .primary").click()
-    p.locator("article .between").wait_for()
+    p.locator("#fact").wait_for()
 
 
 def u1_source(p):
@@ -62,8 +63,8 @@ def u1_source(p):
     p.locator("#offer-text").focus()
     p.locator("#offer-text").fill(p.locator("#offer-text").input_value().replace("345", "300"))
     p.locator(".box .primary").click()
-    p.get_by_text("Salary matches").wait_for()
-    assert p.locator(".warn").count() == 0
+    p.locator("h2.settled").wait_for()
+    assert "Salary matches" in p.locator(".reason").inner_text() and p.locator(".warn").count() == 0
 
 
 def u1_long_offer(p):
@@ -126,7 +127,7 @@ def u2_focus(p):
     sample(p)
     on_heading = "document.activeElement.matches('#read h2')"
     assert p.evaluate(on_heading)
-    p.locator(".space .primary").focus()
+    p.locator(".space button").first.focus()
     p.keyboard.press("Enter")
     p.locator(".grid").wait_for()
     assert p.evaluate(on_heading)
@@ -202,17 +203,17 @@ def u2_late_reply(p):
     p.route("**/api/check", held.append)
     p.locator(".sub button").first.click()
     p.wait_for_timeout(200)
-    p.locator("footer button").click()
+    p.locator(".new").click()
     held[0].continue_()
     p.wait_for_timeout(400)
-    assert p.locator(".hero").count() == 1 and p.locator(".resume").count() == 0
+    assert p.locator(".hero").count() == 1 and p.get_by_text("ফলাফলে ফিরুন").count() == 0
 
 
 def records(p):
     """Open the sample's record screen in English."""
     sample(p)
     language(p, True)
-    p.locator(".space button").last.click()
+    p.get_by_role("button", name="Write a complaint").click()
     p.locator("input[name=month]").first.wait_for()
 
 
@@ -290,7 +291,7 @@ def u4_loan(p):
     """Two plain questions build the schedule. A cleared answer drops the old one."""
     sample(p)
     language(p, True)
-    p.locator(".space .primary").click()
+    p.get_by_role("button", name="When will I break even?").click()
     p.locator(".import summary").first.click()
     fields, box = p.locator(".import input"), p.locator(".summary")
 
@@ -340,27 +341,68 @@ def u4_contract_gap(p):
     """A pay cut is shown even when no official row exists."""
     language(p, True)
     submit(p, "ABC Company Dubai Driver Basic USD 400/month")
-    p.locator(".space button").nth(1).click()
+    p.get_by_role("button", name="Add it", exact=True).click()
     p.locator("#contract-text").fill("ABC Company Dubai Driver Basic USD 300/month")
     p.locator(".box .primary").click()
-    p.locator("article strong").first.wait_for()
-    assert "pays $100 less" in p.locator("article strong").first.inner_text()
+    p.locator(".reason strong").get_by_text("pays $100 less").wait_for()
+    fits(p)
+
+
+def u4_destinations(p):
+    language(p, True)
+    choose = p.locator(".dest-head select")
+    for code in ("SA", "MY", "SG", "AE", "QA"):
+        choose.select_option(code)
+        assert p.locator(".destinations a").first.get_attribute("href").startswith("https://")
+        fits(p)
+    p.locator(".wage summary").click()
+    p.locator(".wage select").select_option("basic")
+    p.locator(".wage input").fill("৯০০")
+    assert "Shortfall QAR 100" in p.locator(".wage").inner_text()
+    p.locator(".wage select").select_option("food")
+    assert p.locator(".wage input").input_value() == ""
+    language(p, False)
+    fits(p)
+    language(p, True)
+    submit(p, "Qatar monthly basic salary QAR 1800")
+    assert "QAR 1,800" in p.locator(".data").first.inner_text()
+    p.get_by_role("button", name="When will I break even?").click()
+    assert p.locator(".pane .field select").input_value() == "QAR"
+    inputs = p.locator(".grid input")
+    assert inputs.nth(1).input_value() == ""  # a dollar rate is never reused for riyals
+    for i, value in enumerate(["1800", "30", "12", "0"]):
+        inputs.nth(i).fill(value)
+    for i, value in enumerate(["120000", "10000", "8000"]):
+        p.locator(".knob .field input").nth(i).fill(value)
+    p.get_by_role("button", name="Calculate", exact=True).click()
+    p.locator(".summary h2").wait_for()
+    assert "4 months" in p.locator(".summary h2").inner_text()
+    p.locator(".rates summary").click()
+    assert "5% lower" in p.locator(".rates").inner_text()
+    p.once("dialog", lambda dialog: dialog.accept())
+    p.locator(".pane .field select").select_option("SGD")
+    assert inputs.nth(0).input_value() == inputs.nth(1).input_value() == ""
+    assert p.locator(".summary").count() == 0
     fits(p)
 
 
 def u5_verdict(p):
-    """The first words say whether to pay, and stay in view while reading on."""
+    """The first words say whether to pay, and every line of both papers can be opened."""
     language(p, True)
     sample(p)
     head = p.locator("#read h2")
     assert head.inner_text() == "Don't pay yet"
-    p.locator("[role=alert]").get_by_role("button", name="What do I say?").click()
+    assert head.bounding_box()["y"] < 140
+    p.get_by_role("button", name="What do I say?").click()
     assert p.locator(".ask input").count() == 3
-    p.locator("main").evaluate("e=>e.scrollTo(0,e.scrollHeight)")
-    p.wait_for_timeout(500)
-    assert head.is_visible() and head.evaluate(
-        "e=>e.getBoundingClientRect().top>=document.querySelector('main').getBoundingClientRect().top-40"
-    )
+    assert "2 problems" in p.locator(".say").inner_text()
+    p.get_by_role("button", name="Contract", exact=True).click()
+    title = p.locator("#fact h3")
+    for line, expected in (("Meals", "disagree on meals"), ("Overtime", "Do not count"), ("Job", "job matches"), ("Pay", "$45 more")):
+        p.locator(".taps").get_by_role("button", name=re.compile("^" + line)).click()
+        assert expected in title.inner_text(), (line, title.inner_text())
+    p.get_by_label("Next line").click()
+    assert "meals" in title.inner_text()
     fits(p)
 
 
@@ -370,10 +412,14 @@ def u5_fix_pay(p):
     sample(p)
     p.locator("#fix").fill("300")
     p.locator("h2.settled").wait_for()
-    assert "Salary matches" in p.locator("#read h2").inner_text()
+    assert "Salary matches" in p.locator(".reason").inner_text()
     p.get_by_label("Add 5 dollars").click()
     p.locator("#read h2:not(.settled)").wait_for()
-    assert "$5 more" in p.locator("section.bleed").inner_text()
+    assert "$5 more" in p.locator(".reason").inner_text()
+    p.get_by_role("button", name="Back to the written 345").click()
+    p.locator(".reason").get_by_text("$45 more").wait_for()
+    p.locator("#fix").fill("305")
+    p.locator(".reason").get_by_text("$5 more").wait_for()
     p.get_by_role("button", name="Edit", exact=True).click()
     text = p.locator("#offer-text").input_value()
     assert "Basic USD 305/month | Free food" in text and "345" not in text, text
@@ -402,6 +448,12 @@ def u5_live(p):
     p.locator(".slip").click()
     p.get_by_text("Every payment has a receipt").wait_for()
     assert p.locator(".receipt").get_attribute("aria-pressed") == "true"
+    p.get_by_role("button", name="Undo").click()
+    assert p.locator(".receipt").get_attribute("aria-pressed") == "false"
+    p.get_by_label("Remove 1").click()
+    assert p.locator(".receipt").count() == 0
+    p.get_by_role("button", name="Undo").click()
+    assert p.locator(".receipt").count() == 1
     fits(p)
 
 

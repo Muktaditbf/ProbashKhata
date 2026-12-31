@@ -5,7 +5,7 @@ const READABLE = "h1,h2,h3,p,li,.data,.line,.source small,aside div";
 /** What a listener needs, one short line per block, without button labels. */
 export function readableLines(root: Element, en: boolean): string[] {
   return Array.from(root.querySelectorAll<HTMLElement>(READABLE))
-    .filter((e) => e.offsetParent)
+    .filter((e) => e.offsetParent && !e.closest(".desk"))
     .map((e) => e.innerText.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .map((s) =>

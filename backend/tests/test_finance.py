@@ -24,6 +24,20 @@ def calculate(**kwargs):
 
 
 class Finance(unittest.TestCase):
+    def test_exchange_rate_scenarios(self):
+        for data in (plan(interest=500, fee=50), plan(wage=175), plan(months=6), plan(extra=50)):
+            result = project(FinancedBudget(**data))
+            for scenario, change in zip(result["scenarios"], (-5, 5), strict=True):
+                rate = data["rate"] * (100 + change) / 100
+                adjusted = project(FinancedBudget(**{**data, "rate": rate}))
+                self.assertEqual(scenario["percent"], change)
+                self.assertEqual(scenario["months"], adjusted["months"])
+                self.assertEqual(scenario["balance"], float(adjusted["balance"]))
+        simple = budget(Budget(**{**BASE, "wage":175}))
+        self.assertIsNone(simple["scenarios"][0]["months"])
+        self.assertEqual(simple["scenarios"][1]["months"], 458)
+
+
     def test_principal_does_not_increase_cost(self):
         for wage, extra in [(345, 0), (300, 0), (300, 50)]:
             with self.subTest(wage=wage, extra=extra):

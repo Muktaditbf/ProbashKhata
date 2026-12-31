@@ -1,126 +1,321 @@
-import { useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import { FileSignature, MessageSquare, ShieldCheck } from "lucide-react";
 
 type T = (bn: string, en: string) => string;
 type N = (v: number) => string;
-export type Line = { text: string; kind: string };
-export type Spot = { paper: string; kind: string };
-export type Sheet = {
-  id: "g" | "o" | "c";
+export type Tone = "ok" | "bad" | "nil";
+/** Text, and whether it only says that something is absent. */
+export type Cell = [string, boolean?];
+export type Row = {
+  key: string;
   name: string;
-  tag?: string;
-  tab?: string;
-  on: boolean;
-  lines: Line[];
+  o: Cell;
+  g: Cell;
+  c: Cell;
+  tone: Tone;
+  sign?: string;
 };
-/** Terms that favour the worker are not underlined as something to question. */
-const FINE =
-  "food medical_paid ticket_paid passport_kept no_deductions housing fixed_overtime";
 export const calm = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MARK = { ok: "M5 12.5l4.5 4.5L19 7.5", bad: "M7 7l10 10M17 7L7 17" };
 
-export function tilt(e: PointerEvent<HTMLElement>) {
-  if (e.pointerType === "touch" || calm()) return;
-  const q = e.currentTarget.getBoundingClientRect(),
-    x = (e.clientX - q.left) / q.width,
-    y = (e.clientY - q.top) / q.height,
-    set = (k: string, v: string) => e.currentTarget.style.setProperty(k, v);
-  set("--x", x * 100 + "%");
-  set("--y", y * 100 + "%");
-  set("--ry", (x - 0.5) * 14 + "deg");
-  set("--rx", (0.5 - y) * 10 + "deg");
+function Sheet({
+  kind,
+  icon,
+  title,
+  note,
+  rows,
+  reading,
+}: {
+  kind: "o" | "g" | "c";
+  icon: ReactNode;
+  title: string;
+  note: string;
+  rows: Row[];
+  reading?: boolean;
+}) {
+  return (
+    <div className={"sheet " + kind}>
+      {reading && <span className="beam" />}
+      <div className="hd">
+        {icon}
+        <span>
+          <b>{title}</b>
+          <span>{note}</span>
+        </span>
+      </div>
+      {rows.map((r) => {
+        const [text, none] = r[kind];
+        return (
+          <div
+            key={r.key}
+            className={"cell " + (none ? "gone" : kind === "o" ? r.tone : "")}
+          >
+            <span>{r.name}</span>
+            {reading ? <i className="bone" /> : <b>{text}</b>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-/** The papers repeat what the answer pane says, so screen readers skip them. */
-export function Papers({
-  sheets,
-  demo,
-  marked,
-  writing,
-  spot,
+/**
+ * Two papers, one line per fact. The offer can be pulled and springs back, and
+ * the official paper turns over to the contract. Row buttons do the same work
+ * for keyboards and screen readers.
+ */
+export function Duel({
+  rows,
+  picked,
+  side,
+  turns,
+  run,
+  reading,
+  note,
+  top,
+  pick,
   show,
+  t,
 }: {
-  sheets: Sheet[];
-  demo: boolean;
-  marked: boolean;
-  writing: boolean;
-  spot: Spot;
-  show: (s: Spot) => void;
+  rows: Row[];
+  picked: string;
+  side: "g" | "c";
+  /** The contract is there to turn to. */
+  turns: boolean;
+  /** Changes with every new result, which draws the threads again. */
+  run: number;
+  reading: boolean;
+  note: string;
+  top: ReactNode;
+  pick: (key: string) => void;
+  show: (side: "g" | "c") => void;
+  t: T;
 }) {
-  const row = sheets.filter((s) => s.on);
-  function place(s: Sheet) {
-    if (!s.on)
-      return `translateX(${s.id === "g" ? -900 : 900}px) rotate(20deg)`;
-    const i = row.indexOf(s) - (row.length - 1) / 2,
-      front = spot.paper === s.id;
-    if (demo)
-      return `translateX(calc(var(--s) * ${i * 0.62})) translateY(${i ? 14 : 0}px) rotate(${i ? i * 9 : -2}deg) scale(${i ? 0.93 : 1})`;
-    if (row.length < 2) return "rotate(-3deg)";
-    return `translateX(calc(var(--s) * ${i * (row.length === 2 ? 1.05 : 0.85)})) rotate(${front ? 0 : i * 5}deg) scale(${front ? 1.03 : 0.93})`;
+  const board = useRef<HTMLDivElement>(null),
+    flip = useRef<HTMLDivElement>(null);
+  const at = useRef([0, 0]),
+    frame = useRef(0),
+    moved = useRef(false);
+  const hold = useRef<{
+    x: number;
+    y: number;
+    dx: number;
+    w: number;
+    right: boolean;
+  } | null>(null);
+  const turned = side === "c" ? 180 : 0,
+    on = rows.findIndex((r) => r.key === picked);
+
+  function place(x: number, y: number) {
+    at.current = [x, y];
+    const el = board.current;
+    if (!el) return;
+    el.classList.toggle("pulling", !!(x || y));
+    el.querySelector<HTMLElement>(".o")!.style.transform =
+      x || y ? `translate(${x}px,${y}px) rotate(${x * 0.035}deg)` : "";
+    el.querySelectorAll<HTMLElement>(".link").forEach((link) => {
+      const a = (x / (link.clientWidth || 1)) * 100,
+        b = 50 + (y / (link.clientHeight || 1)) * 100,
+        w = 100 - a;
+      link
+        .querySelector("path")!
+        .setAttribute(
+          "d",
+          `M${a} ${b}C${a + w * 0.35} ${b + 8} ${a + w * 0.65} 58 100 50`,
+        );
+      const seal = link.querySelector<HTMLElement>(".seal")!;
+      seal.style.left = (a + 100) / 2 + "%";
+      seal.style.top = (b + 50) / 2 + 6 + "%";
+    });
   }
+  function settle() {
+    cancelAnimationFrame(frame.current);
+    if (calm()) return place(0, 0);
+    let [x, y] = at.current,
+      u = 0,
+      v = 0,
+      last = 0;
+    const go = (now: number) => {
+      const k = Math.min(0.03, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      u += (-260 * x - 17 * u) * k;
+      v += (-260 * y - 17 * v) * k;
+      x += u * k;
+      y += v * k;
+      if (Math.abs(x) + Math.abs(y) + Math.abs(u) + Math.abs(v) < 1)
+        return place(0, 0);
+      place(x, y);
+      frame.current = requestAnimationFrame(go);
+    };
+    frame.current = requestAnimationFrame(go);
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => {
+    if (!run || calm()) return;
+    board.current?.querySelectorAll(".link").forEach((el, i) => {
+      const timing = (delay: number, duration: number) =>
+        ({
+          delay: 180 + i * 90 + delay,
+          duration,
+          easing: "ease-out",
+          fill: "backwards",
+        }) as const;
+      el.querySelector("svg")!.animate(
+        [
+          { clipPath: "inset(-60% 100% -60% -60%)" },
+          { clipPath: "inset(-60% -60% -60% -60%)" },
+        ],
+        timing(0, 320),
+      );
+      el.querySelector(".seal")!.animate(
+        [{ scale: "0" }, { scale: "1.2", offset: 0.7 }, { scale: "1" }],
+        timing(140, 300),
+      );
+    });
+  }, [run, side]);
+
+  function grab(e: PointerEvent) {
+    const q = board.current!.getBoundingClientRect();
+    moved.current = false;
+    hold.current = {
+      x: e.clientX,
+      y: e.clientY,
+      dx: 0,
+      w: q.width,
+      right: e.clientX - q.left > q.width * 0.56,
+    };
+    cancelAnimationFrame(frame.current);
+  }
+  function pull(e: PointerEvent) {
+    const h = hold.current;
+    if (!h) return;
+    const x = e.clientX - h.x,
+      y = e.clientY - h.y;
+    if (!moved.current) {
+      if (Math.abs(x) < 8 && (e.pointerType === "touch" || Math.abs(y) < 8))
+        return;
+      moved.current = true;
+      board.current!.setPointerCapture(e.pointerId);
+    }
+    h.dx = x;
+    if (!h.right) {
+      const soft = (v: number) =>
+        h.w * 0.22 * Math.tanh(v / (h.w * 0.22) / 1.4);
+      place(soft(x), soft(y) * 0.5);
+    } else if (turns && flip.current) {
+      flip.current.style.transition = "none";
+      flip.current.style.transform = `rotateY(${turned + Math.max(-90, Math.min(90, x * 0.7))}deg)`;
+    }
+  }
+  function drop() {
+    const h = hold.current;
+    hold.current = null;
+    if (!h) return;
+    if (!moved.current) return settle();
+    // The click that ends a pull must not also pick a row.
+    setTimeout(() => (moved.current = false), 0);
+    if (!h.right) return settle();
+    flip.current!.style.transition = "";
+    flip.current!.style.transform = `rotateY(${turned}deg)`;
+    if (turns && Math.abs(h.dx) > 50) show(side === "c" ? "g" : "c");
+  }
+  const said: Record<Tone, string> = {
+    ok: t("মিলেছে", "matches"),
+    bad: t("সমস্যা", "problem"),
+    nil: t("জানা নেই", "not known"),
+  };
   return (
-    <div className="tilt" aria-hidden="true">
-      <div>
-        {sheets.map((s) => (
-          <div
-            key={s.id}
-            className={"paper " + s.id}
-            style={{
-              transform: place(s),
-              opacity: s.on ? 1 : 0,
-              zIndex: spot.paper === s.id ? 3 : 1,
-            }}
-            onClick={() => show({ paper: s.id, kind: "" })}
-          >
-            <div className="paper-head">
-              <b>{s.name}</b>
-              <span>{s.tag}</span>
-            </div>
-            {s.lines.map((l, i) => {
-              const ring = l.kind === "pay",
-                ink = l.kind && !FINE.split(" ").includes(l.kind);
-              return (
-                <div className="ln" key={i}>
-                  <span
-                    data-mark={l.kind && s.id + ":" + l.kind}
-                    className={
-                      (ink ? "ink " : "") +
-                      (l.kind && spot.paper === s.id && spot.kind === l.kind
-                        ? "hot"
-                        : "")
-                    }
-                  >
-                    <span className="tx">{l.text}</span>
-                    {ink && (marked || (demo && s.id !== "o")) && (
-                      <svg viewBox="0 0 200 44" preserveAspectRatio="none">
-                        <path
-                          style={{ animationDelay: 200 + i * 220 + "ms" }}
-                          d={
-                            ring
-                              ? "M30 9C80 0 180 0 194 18c9 18-60 24-110 22C30 38 0 32 5 19 10 7 60 3 120 5"
-                              : "M8 36C50 31 120 39 192 34"
-                          }
-                        />
-                      </svg>
-                    )}
-                  </span>
-                  {ring && s.tab && <span className="tab">{s.tab}</span>}
-                </div>
-              );
-            })}
-            {writing && s.id === "o" && (
-              <svg className="nib" viewBox="0 0 44 44">
+    <div className="duel">
+      {top}
+      <div
+        className="board"
+        ref={board}
+        onPointerDown={grab}
+        onPointerMove={pull}
+        onPointerUp={drop}
+        onPointerCancel={drop}
+      >
+        <div aria-hidden="true">
+          <Sheet
+            kind="o"
+            icon={<MessageSquare />}
+            title={t("দালাল বলছে", "The offer says")}
+            note={note}
+            rows={rows}
+            reading={reading}
+          />
+        </div>
+        <div className="links" aria-hidden="true">
+          {rows.map((r) => (
+            <div
+              key={r.key}
+              className={"link " + r.tone + (r.key === picked ? " on" : "")}
+            >
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
                 <path
-                  d="M4 40l5-15L32 3l9 9-22 23z"
-                  fill="#fff"
-                  stroke="#11173d"
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
+                  d="M0 50C35 58 65 58 100 50"
+                  pathLength="100"
+                  vectorEffect="non-scaling-stroke"
                 />
-                <path d="M4 40l5-15 10 10z" fill="#1b2ea6" />
               </svg>
-            )}
+              <span className={"seal " + r.tone}>
+                {r.sign || r.tone === "nil" ? (
+                  r.sign || "?"
+                ) : (
+                  <svg viewBox="0 0 24 24">
+                    <path d={MARK[r.tone]} />
+                  </svg>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="turn" aria-hidden="true">
+          <div
+            className="flip"
+            ref={flip}
+            style={{ transform: `rotateY(${turned}deg)` }}
+          >
+            <Sheet
+              kind="g"
+              icon={<ShieldCheck />}
+              title={t("সরকার লিখেছে", "Government")}
+              note={t("অনুমতির কাগজ", "Permission")}
+              rows={rows}
+            />
+            <Sheet
+              kind="c"
+              icon={<FileSignature />}
+              title={t("চুক্তিতে লেখা", "Contract says")}
+              note={t("যাতে সই করবেন", "What you sign")}
+              rows={rows}
+            />
           </div>
-        ))}
+        </div>
+        {on >= 0 && (
+          <span
+            className="ring"
+            style={{ transform: `translateY(${on * 100}%)` }}
+          />
+        )}
+        <div className="taps">
+          {rows.map((r) => (
+            <button
+              key={r.key}
+              disabled={reading}
+              aria-pressed={r.key === picked}
+              aria-label={`${r.name}. ${t("অফার", "Offer")}: ${r.o[0]}. ${side === "c" ? t("চুক্তি", "Contract") : t("সরকারি অনুমতি", "Permission")}: ${r[side][0]}. ${said[r.tone]}`}
+              onClick={() => !moved.current && pick(r.key)}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -203,7 +398,9 @@ export function Graph({
   }
   return (
     <div className="graph">
-      <h2>{t("খরচ কত তাড়াতাড়ি কমছে", "How fast the cost comes down")}</h2>
+      <b className="graph-title">
+        {t("খরচ কত তাড়াতাড়ি কমছে", "How fast the cost comes down")}
+      </b>
       <p>
         {t(
           `${n(month)} মাস পরে কত টাকা বাকি`,
@@ -230,7 +427,6 @@ export function Graph({
             <path
               key={i}
               className={"line-" + i}
-              opacity={l.on ? 1 : 0.55}
               d={`M0 0L${l.x} ${l.y}`}
             />
           ))}
@@ -278,7 +474,6 @@ export function Slips({
   t: T;
   n: N;
 }) {
-  const [turns, turn] = useState<Record<number, number>>({});
   const first = Math.max(0, payments.length - 3);
   if (!payments.length)
     return (
@@ -298,13 +493,9 @@ export function Slips({
           key={first + j}
           className={"slip" + (p.receipt ? " paid" : "")}
           style={{
-            top: 4 + (j * 88) / Math.min(3, payments.length) + "%",
-            transform: `translateX(-50%) rotate(${[-2, 1.5, -1][j]}deg) rotateX(${(turns[first + j] || 0) * 360}deg)`,
+            top: `calc(var(--pad) + var(--step) * ${j})`,
           }}
-          onClick={() => {
-            turn({ ...turns, [first + j]: (turns[first + j] || 0) + 1 });
-            flip(first + j);
-          }}
+          onClick={() => flip(first + j)}
         >
           <span>
             <b>{p.title}</b>
