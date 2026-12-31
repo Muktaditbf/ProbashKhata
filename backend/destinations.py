@@ -103,18 +103,41 @@ def normalized(s):
     return normalize("NFC", s).casefold().translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
 
 
+# Bangla adds the case to the name, as in "কুয়েতে", "জর্ডানের" and "দুবাইতে".
+CASE = normalized("(?:য়ের|য়ে|ের|েই|ে|তে|র|য়)?")
+MORE = {"OM": ["Muscat", "মাস্কাট"], "SA": ["Saudi", "Dammam", "দাম্মাম"]}
 # Include combining marks in the boundary check for Bengali names.
 NAMES = {code: re.compile(r"(?<![\w\u0980-\u09ff])(?:" + "|".join(
-    re.escape(normalized(name)) for name in [c["en"], c["bn"], *c["aliases"]]
-) + r")(?![\w\u0980-\u09ff])") for code, c in COUNTRIES.items()}
-LOCAL = {"SA": r"sar|সৌদি রিয়াল", "QA": r"qar|qr|কাতারি রিয়াল", "MY": r"myr|rm|রিঙ্গিত|আরএম",
-         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|দিরহাম", "BN": r"bnd|b\$|ব্রুন(?:াই|েই) ডলার"}
+    re.escape(normalized(name)) for name in [c["en"], c["bn"], *c["aliases"], *MORE.get(code, [])]
+) + r")" + CASE + r"(?![\w\u0980-\u09ff])") for code, c in COUNTRIES.items()}
+
+
+def near(token):
+    """"Sdn. Bhd." and "Sr. Electrician" are not money. Such letters count only beside a number."""
+    return rf"(?:{token})(?=\.?\s*\d)|(?<=\d)(?:{token})|(?<=\d\s)(?:{token})"
+
+
+# Riyal and dinar name several currencies. They are read as the money of the one country in the paper.
+LOCAL = {"SA": near("sr") + r"|sar|(?:saudi )?(?:riyal|rial)s?|(?:সৌদি )?রিয়াল", "QA": near("qr") + r"|qar|(?:qatari )?(?:riyal|rial)s?|(?:কাতারি )?রিয়াল",
+         "OM": r"omr|(?:omani )?(?:riyal|rial)s?|(?:ওমানি )?রিয়াল", "MY": r"myr|rm|ringgit|রি(?:ঙ্গি|ংগি)ত|আরএম",
+         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|dirhams?|দিরহাম", "BN": r"bnd|b\$|ব্রুন(?:াই|েই) ডলার",
+         "KW": near("kd") + r"|kwd|(?:kuwaiti )?dinars?|(?:কুয়েতি )?দিনার", "BH": near(r"(?<!sdn )(?<!sdn\. )(?<!sdn\.)bhd|bd") + r"|(?:bahraini )?dinars?|(?:বাহরাইনি )?দিনার",
+         "JO": near("jd") + r"|jod|(?:jordanian )?dinars?|(?:জর্ডানি(?:য়ান)? )?দিনার|জেডি", "LY": r"lyd|(?:libyan )?dinars?|(?:লিবি(?:য়ান|য়) )?দিনার",
+         "IQ": r"iqd|(?:iraqi )?dinars?|(?:ইরাকি )?দিনার", "IT": r"eur|euros?|€|ইউরো", "DE": r"eur|euros?|€|ইউরো",
+         "KR": r"krw|₩|(?<![\u0980-\u09ff])ওন(?![\u0980-\u09ff])", "JP": r"jpy|¥|yen|ইয়েন", "GB": r"gbp|£|পাউন্ড",
+         "MU": r"mur|mauritian rupees?|(?:মরিশিয়ান )?রুপি", "AU": r"aud|a\$"}
 CURRENCY = {code: re.compile(r"(?<![a-z])(?:" + normalized(tokens) + r")(?![a-z])")
             for code, tokens in LOCAL.items()}
-AMOUNT = r"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d{1,8})(?:\.\d{1,2})?(?!\d|[.,]\d)"
-PAY_LABEL = re.compile(r"\b(?:salary|basic|wage|monthly pay|fixed pay)\b|বেতন|মজুরি")
-UNCLEAR = re.compile(r"\b(?:gross|net|weekly|hourly|yearly|annual|daily|not|to|per day|per hour|fee|fees|deposit|cost|deduct|deduction|allowance)\b|"
-                     r"[-–—]|/hr|/day|সাপ্তাহিক|দৈনিক|থেকে|নয়|ফি|ভাতা|খরচ|না(?:\s|$)|\d\s*[kK]\b")
+# 2,060,000 and 20,60,000 are both in use.
+AMOUNT = r"(?<![\d.,])(?:\d{1,3}(?:,\d{2,3})*,\d{3}|\d{1,8})(?:\.\d{1,2})?(?!\d|[.,]\d)"
+PAY_LABEL = re.compile(r"\b(?:salary|basic|wages?|monthly pay|fixed pay)\b|বেতন|মজুরি|বেসিক|স্যালারি")
+BASIC = re.compile(normalized(r"\bbasic\b|ম[ূু]ল বেতন|বেসিক"))
+OTHER = re.compile(normalized(
+    r"\b(?:allowances?|food|overtime|ot|transport\w*|accommodation|housing|fees?|deposit|costs?|fine|penalty|deduct\w*|medical|"
+    r"levy|visa|bonus|loan|advance|total)\b|মোট|ভাতা|খাবার|খাওয়া|ফি|খরচ|জমা|জরিমানা|ওভারটাইম|মেডিকেল|ভিসা|কর্তন|বোনাস|অগ্রিম|ঋণ"))
+UNCLEAR = re.compile(normalized(
+    r"\b(?:gross|net|weekly|hourly|yearly|annual|daily|not|to|per day|per hour|per week|per year|per annum|an hour|a day|fee|fees|deposit|cost|deduct|deduction|allowance)\b|"
+    r"[-–—]|/hr|/day|/week|সাপ্তাহিক|দৈনিক|বার্ষিক|বছরে|ঘণ্টায়|প্রতিদিন|দিনে|থেকে|নয়|ফি|ভাতা|খরচ|না(?:\s|$)|\d\s*[kK]\b"))
 
 
 def destination(text):
@@ -139,26 +162,49 @@ def table_amount(text, code):
             return values.pop()
 
 
+def labelled_amount(parts, code):
+    """One amount called pay. Food, fees and overtime are other money. Anything left open means no answer."""
+    token = CURRENCY[code].pattern
+    values, basics = set(), set()
+    for part in parts:
+        money = list(re.finditer(rf"(?:{token})\s*({AMOUNT})|({AMOUNT})\s*(?:{token})", part))
+        if not money:
+            if re.search(rf"(?:{token})\W{{0,2}}\d|\d\W{{0,2}}(?:{token})", part):
+                return None
+            continue
+        pay = PAY_LABEL.search(part)
+        if OTHER.search(part) and not pay:
+            continue
+        match = money[0]
+        if not pay or len(money) > 1 or UNCLEAR.search(part) or re.search(r"\d", part[:match.start()] + part[match.end():]):
+            return None
+        value = Decimal((match[1] or match[2]).replace(",", ""))
+        values.add(value)
+        if BASIC.search(part):
+            basics.add(value)
+    values = basics or values
+    if len(values) == 1 and 0 < (value := values.pop()) <= 10**7:
+        return float(value)
+
+
 def local_amount(raw, code):
     """Only show a single labelled amount. Never infer a pay period or convert it."""
     text = normalized(raw)
     # The reader checked this line against the paper, so it wins over a misread scan.
     if confirmed := re.findall(r"^confirmed pay: *(.+)$", text, re.M):
         text = confirmed[-1]
-    currencies = [k for k, pattern in CURRENCY.items() for _ in pattern.finditer(text)]
-    if set(currencies) != {code} or re.search(r"\busd\b|(?<!s)\$", text):
+    if code not in CURRENCY:
         return None
-    if (value := table_amount(text, code)):
-        return dict(currency=COUNTRIES[code]["currency"], amount=value)
-    if len(currencies) != 1:
+    own = [m.span() for m in CURRENCY[code].finditer(text)]
+    # "Kuwaiti dinar" in a paper for Jordan is another currency, plain "dinar" is not.
+    foreign = [m for k, pattern in CURRENCY.items() if k != code for m in pattern.finditer(text)
+               if not any(a <= m.start() and m.end() <= b for a, b in own)]
+    if not own or foreign:
         return None
-    line = next(s for s in re.split(r"[\n;|।]|\.\s", text) if CURRENCY[code].search(s))
-    if not PAY_LABEL.search(line) or UNCLEAR.search(line):
-        return None
-    token = CURRENCY[code].pattern
-    match = re.search(rf"(?:{token})\s*({AMOUNT})|({AMOUNT})\s*(?:{token})", line)
-    if not match or re.search(r"\d", line[:match.start()] + line[match.end():]):
-        return None
-    value = Decimal((match[1] or match[2]).replace(",", ""))
-    if 0 < value <= 10**7:
-        return dict(currency=COUNTRIES[code]["currency"], amount=float(value))
+    value = table_amount(text, code)
+    if not value:
+        if re.search(r"\busd\b|\bus\$|(?<![a-z])\$|মার্কিন ডলার", text):
+            return None
+        value = labelled_amount(re.split(r"[\n;|।]|\.\s", text), code) or \
+            labelled_amount(re.split(r"[\n;|।+]|\.\s|,\s|(?<!\d)\s[-–—]\s|\s[-–—]\s(?!\D{0,4}\d)", text), code)
+    return dict(currency=COUNTRIES[code]["currency"], amount=value) if value else None

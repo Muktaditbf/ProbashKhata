@@ -3,7 +3,6 @@
 from decimal import Decimal
 import re
 import textwrap
-from typing import Literal
 from unicodedata import normalize
 
 from pydantic import BaseModel, Field, StrictBool
@@ -124,13 +123,20 @@ def labels(pages):
     return rows
 
 
+DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 LABELS = {
-    "basic": ("basic", "basic salary", "মূল বেতন", "الراتب الأساسي"),
-    "overtime": ("overtime", "ওভারটাইম", "العمل الإضافي"),
-    "allowance": ("allowance", "ভাতা", "البدلات"),
-    "deductions": ("deductions", "কর্তন", "الخصومات"),
-    "net": ("net pay", "হাতে পাওয়া", "صافي الراتب"),
+    "basic": ("basic", "basic salary", "basic pay", "basic wage", "basic wages", "মূল বেতন", "الراتب الأساسي"),
+    "overtime": ("overtime", "overtime pay", "total overtime pay", "ওভারটাইম", "العمل الإضافي"),
+    "allowance": ("allowance", "allowances", "total allowances", "মোট ভাতা", "ভাতা", "البدلات"),
+    "deductions": ("deductions", "deduction", "total deductions", "মোট কর্তন", "কর্তন", "الخصومات"),
+    "net": ("net pay", "net salary", "net wages", "নিট বেতন", "হাতে পাওয়া", "صافي الراتب"),
+    "bonus": ("bonus", "annual bonus", "বোনাস"),
 }
+NEEDED = LABELS.keys() - {"bonus"}
+# Many slips name the currency once or never. Then it stays open and the reader confirms it.
+MONEY = "USD|SAR|AED|QAR|KWD|OMR|BHD|JOD|MYR|SGD|BND|EUR|GBP|KRW|JPY|MUR|IQD|LYD|AUD|BDT"
+SLIP = re.compile(r"(?P<label>\D+?)\s*(?:\([^)]*\))?\s*[:：]?\s*(?<![A-Za-z])(?P<currency>" + MONEY + r"|\$|S\$|RM|৳)?\s*"
+                  r"(?P<value>\d{1,3}(?:,\d{2,3})*,\d{3}|\d{1,8})(?P<cents>\.\d{1,2})?\s*(?P<after>" + MONEY + r")?\s*(?:\([A-Z]\))?", re.I)
 BY_LABEL = {normalize("NFC", name): field for field, names in LABELS.items() for name in names}
 
 
@@ -139,18 +145,22 @@ def payslip(pages):
     fields = {}
     invalid = set()
     for page, text in enumerate(pages, 1):
-        for line in text.splitlines():
-            label, _, raw = line.replace("：", ":").partition(":")
-            key = BY_LABEL.get(normalize("NFC", label.strip().casefold()))
+        # Singapore's official slip puts this note between a label and its amount.
+        for line in re.sub(r"\s*\n\(breakdown shown below\)", "", text, flags=re.I).splitlines():
+            match = SLIP.fullmatch(line.strip().translate(DIGITS))
+            label = match["label"] if match else line.replace("：", ":").partition(":")[0]
+            label = normalize("NFC", " ".join(label.strip(" :-").split()).casefold())
+            key = "net" if label.endswith((" net pay", " net salary")) else BY_LABEL.get(label)
             if not key:
                 continue
-            match = re.fullmatch(r"(USD|SAR|BDT)\s+(\d{1,8}(?:\.\d{1,2})?)", raw.strip(), re.I)
+            code = ((match["currency"] or match["after"] or "") if match else "").upper()
+            code = {"RM": "MYR", "S$": "SGD", "৳": "BDT", "$": ""}.get(code, code)
             if not match or key in fields or key in invalid:
                 invalid.add(key)
                 fields.pop(key, None)
                 continue
-            fields[key] = dict(page=page, quote=line.strip(), currency=match[1].upper(),
-                               value=Decimal(match[2]))
+            fields[key] = dict(page=page, quote=line.strip(), currency=code or None,
+                               value=Decimal(match["value"].replace(",", "") + (match["cents"] or "")))
     return dict(fields=fields, invalid=sorted(invalid))
 
 
@@ -160,7 +170,7 @@ class Confirmation(BaseModel):
     no_absence: StrictBool
     confirmed: StrictBool
     monthly_basic: Decimal = Field(gt=0, le=10**7, decimal_places=2)
-    currency: Literal["USD", "SAR", "BDT"]
+    currency: str = Field(pattern="^[A-Z]{3}$")
 
 
 def compare_basic(slip, check: Confirmation):
@@ -169,11 +179,11 @@ def compare_basic(slip, check: Confirmation):
     change = None
     if (
         check.confirmed and check.same_job and check.full_month and check.no_absence
-        and not slip["invalid"] and fields.keys() == LABELS.keys()
-        and all(item["currency"] == check.currency for item in fields.values())
+        and not slip["invalid"] and fields.keys() >= NEEDED
+        and all(item["currency"] in (check.currency, None) for item in fields.values())
     ):
         amounts = {key: item["value"] for key, item in fields.items()}
-        gross = amounts["basic"] + amounts["overtime"] + amounts["allowance"]
+        gross = amounts["basic"] + amounts["overtime"] + amounts["allowance"] + amounts.get("bonus", 0)
         if gross - amounts["deductions"] == amounts["net"]:
             change = amounts["basic"] - check.monthly_basic
         else:

@@ -57,6 +57,7 @@ def contains(text, name):
 
 def salary(s):
     # Contracts also write 400 US $, US$ 400 and 400 US dollars.
+    s = re.sub(r"(?:মার্কিন|ইউএস|আমেরিকান) ডলার", " usd ", s)
     s = re.sub(r"(?<![a-z])u\.?s\.? *(?:\$|dollars?\b|d\b)|(?<=\d) *dollars?\b", " usd ", s)
     # Separate dates before looking for a numeric range next to a currency.
     s = re.sub(
@@ -71,7 +72,7 @@ def salary(s):
     )
     values = {float(a or b) for a, b in hits}
     if len(values) != 1 or re.search(
-        r"(?:usd|\$)\s*\d+\s*(?:[-–—]|to|থেকে)\s*\d|\d\s*(?:[-–—]|to|থেকে)\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per day|annual|/hr|সাপ্তাহিক|দৈনিক",
+        r"(?:usd|\$)\s*\d+\s*(?:[-–—]|to|থেকে)\s*\d|\d\s*(?:[-–—]|to|থেকে)\s*\d+\s*(?:usd|ডলার)|gross|net pay|weekly|hourly|yearly|per (?:day|week|hour)|annual|/hr|সাপ্তাহিক|দৈনিক",
         s,
     ):
         return None
@@ -85,8 +86,9 @@ def pay_line(s):
     if len(s) < 400 or not hits:
         return s
     # Scans add stray amounts, so prefer those labelled as pay. Two different ones stay ambiguous.
-    paid = [at for at in hits if re.search(r"salary|wages?\b|\bpay\b|বেতন", s[max(0, at - 40):at])]
-    return " ".join(s[max(0, at - 60):at + 45] for at in paid or hits)
+    paid = [at for at in hits if re.search(r"salary|wages?\b|\bpay\b|\bbasic\b|বেতন", s[max(0, at - 40):at])
+            or re.match(r"(?:usd|\$)? *[\d.]+ *(?:u\.?s\.? *)?(?:\$|usd|dollars?|ডলার)? *(?:/|per |a |প্রতি )? ?(?:months?\b|monthly|মাস)", s[at:at + 30])]
+    return " ".join(s[max(0, at - 60):at + 45] for at in paid)
 
 
 def monthly(s):
@@ -176,7 +178,7 @@ def analyze(query):
         # A bare dollar sign in a foreign offer does not establish USD.
         if mixed or any(pattern.search(value) for pattern in LOCAL_CURRENCY.values()):
             return None
-        if countries - {"US", "VN"} and not re.search(r"\bu\.?s\.? *(?:\$|dollars?\b|d\b)", value):
+        if countries - {"US", "VN"} and not re.search(r"\bu\.?s\.? *(?:\$|dollars?\b|d\b)|(?:মার্কিন|ইউএস|আমেরিকান) ডলার", value):
             return None
         return salary(value)
 
@@ -254,9 +256,12 @@ def analyze(query):
     )
     terms, counts = compare_terms(evidence["offer"], evidence["contract"], same_job)
     # Without an official row, only the user can say both papers are for one job.
+    offered, promised = pay, other
+    if local and local_contract and local["currency"] == local_contract["currency"]:
+        offered, promised = local["amount"], local_contract["amount"]
     gap = (
-        other - pay
-        if pay and other and not target and not named(contract, known, "employer") - employers
+        promised - offered
+        if offered and promised and not target and not named(contract, known, "employer") - employers
         and basis(stated) and basis(paid)
         else None
     )

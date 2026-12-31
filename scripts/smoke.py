@@ -16,7 +16,7 @@ with sync_playwright() as pw:
         p.get_by_text(label, exact=True).filter(visible=True).first.click()
 
     def see(text):
-        p.get_by_text(text, exact=False).first.wait_for()
+        p.get_by_text(text, exact=False).filter(visible=True).first.wait_for()
 
     def fits():
         assert p.evaluate(
@@ -35,6 +35,7 @@ with sync_playwright() as pw:
     see("বেতনে অমিল")
     click("EN")
     see("Salary mismatch")
+    click("Compare")
     see("Builder B")
     fits()
     click("Cost")
@@ -45,6 +46,7 @@ with sync_playwright() as pw:
     see("24 months to")
     fits()
     click("Back to results")
+    click("To do")
     click("Edit")
     p.locator("textarea").first.fill(
         p.locator("textarea").first.input_value().replace("345", "300")
@@ -56,6 +58,7 @@ with sync_playwright() as pw:
     p.locator(".grid input").nth(1).fill("10000")
     p.get_by_text("Add payment").click()
     see("10,000")
+    click("Complaint")
     click("Create draft")
     assert "Medical" in p.locator("textarea.draft").input_value()
     fits()

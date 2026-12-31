@@ -226,7 +226,36 @@ const samples: [string, string, string][] = [
     sample.offer.replace("Basic USD 345/month | ", ""),
   ],
 ];
-const currencies = ["USD", "SAR", "QAR", "MYR", "SGD", "AED"];
+const currencies = [
+  "USD", "SAR", "AED", "QAR", "KWD", "OMR", "BHD", "JOD", "MYR", "SGD", "BND",
+  "EUR", "GBP", "KRW", "JPY", "MUR", "IQD", "LYD", "AUD",
+];
+/** One part of a page at a time, so nobody has to scroll to find it. */
+function Parts<K extends string>({
+  list,
+  at,
+  set,
+  label,
+}: {
+  list: (readonly [K, string, number?] | false)[];
+  at: K;
+  set: (k: K) => void;
+  label: string;
+}) {
+  return (
+    <div className="parts" role="group" aria-label={label}>
+      {list.map(
+        (x) =>
+          x && (
+            <button key={x[0]} data-part={x[0]} aria-pressed={at === x[0]} onClick={() => set(x[0])}>
+              {x[1]}
+              {!!x[2] && <i>{x[2]}</i>}
+            </button>
+          ),
+      )}
+    </div>
+  );
+}
 /** Correct a misread amount. Only the digits in the offer change. */
 function PayFix({
   pay,
@@ -348,7 +377,7 @@ function PayFix({
 }
 // The server reads these currencies, so do not say that the pay is missing.
 const OTHER_MONEY =
-  /\b(?:myr|rm|sar|qar|qr|sgd|aed|bnd|dhs?)\b|রিঙ্গিত|আরএম|রি.{1,2}াল|দিরহাম/i;
+  /\b(?:myr|rm|sar|sr|qar|qr|sgd|aed|bnd|dhs?|kwd|kd|omr|bhd|jod|jd|eur|euros?|gbp|krw|jpy|mur|riyals?|dinars?|dirhams?|ringgit)\b|[€£¥₩]|রি(?:ঙ্গি|ংগি)ত|আরএম|রি.{1,2}াল|দিরহাম|দিনার|ইউরো|ইয়েন|পাউন্ড/i;
 async function api(path: string, data: object) {
   const file = data instanceof File;
   const res = await fetch("/api/" + path, {
@@ -418,6 +447,9 @@ function App() {
   const [currency, setCurrency] = state("USD");
   const pane = useRef<HTMLElement>(null),
     late = useRef<boolean | null>(null);
+  const [part, show] = state<"signs" | "fact" | "agency" | "terms" | "next">("signs"),
+    [sum, showSum] = state<"cost" | "pay" | "loan" | "more">("cost"),
+    [book, showBook] = state<"paid" | "slip" | "letter">("paid");
   const [slip, setSlip] = state({ base: "", cut: "", additional: "" }),
     [listening, setListening] = state(false),
     [speaking, setSpeaking] = state(false);
@@ -658,6 +690,7 @@ function App() {
     setAsks(null);
     setSide(x.gap ? "c" : "g");
     choose("pay");
+    show("signs");
     again((v) => v + 1);
     go("report");
   }
@@ -948,7 +981,10 @@ function App() {
   async function recalc(w = income) {
     summary(null);
     error(null);
-    if (!w || Object.values(money).some((v) => !v)) return error(invalid);
+    if (!w || Object.values(money).some((v) => !v)) {
+      showSum(money.cost && money.living && money.family ? "pay" : "cost");
+      return error(invalid);
+    }
     try {
       const now = ++sums.current;
       const schedule = financing(borrowed, loan);
@@ -971,13 +1007,16 @@ function App() {
   }
   const total = payments.reduce((a, b) => a + b.amount, 0),
     noReceipt = payments.reduce((a, b) => a + (b.receipt ? 0 : b.amount), 0);
+  const promised = !r?.contractMonthly
+    ? null
+    : (r.localContractPay ?? (r.contractPay ? { currency: "USD", amount: r.contractPay } : null));
   // Only a full month on the same contract basis is comparable.
   const slipReady = month === "full" && Object.values(slip).every(Boolean);
   const takeHome = +slip.base - +slip.cut + +slip.additional;
   const diff =
-    slipReady && r?.contractMonthly && r.contractPay
-      ? +slip.base - r.contractPay
-      : null;
+    slipReady && promised ? Math.round((+slip.base - promised.amount) * 100) / 100 : null;
+  const cash = (v: number) =>
+    !promised || promised.currency === "USD" ? "$" + n(v) : promised.currency + " " + n(v);
   const statuses: Record<string, string> = {
     matched: t("বেতন মিলেছে", "Salary matches"),
     mismatch: t("বেতনে অমিল", "Salary mismatch"),
@@ -1307,22 +1346,22 @@ function App() {
           ? t("মূল বেতন চুক্তির সমান।", "Basic pay equals the contract.")
           : diff < 0
             ? t(
-                `মূল বেতন চুক্তির চেয়ে $${n(-diff)} কম।`,
-                `Basic pay is $${n(-diff)} below the contract.`,
+                `মূল বেতন চুক্তির চেয়ে ${cash(-diff)} কম।`,
+                `Basic pay is ${cash(-diff)} below the contract.`,
               )
             : t(
-                `মূল বেতন চুক্তির চেয়ে $${n(diff)} বেশি।`,
-                `Basic pay is $${n(diff)} above the contract.`,
+                `মূল বেতন চুক্তির চেয়ে ${cash(diff)} বেশি।`,
+                `Basic pay is ${cash(diff)} above the contract.`,
               ),
       +slip.cut
         ? t(
-            `কাটা হয়েছে $${n(+slip.cut)}। কারণ লিখিত জানতে চান।`,
-            `$${n(+slip.cut)} was deducted. Ask for the reason in writing.`,
+            `কাটা হয়েছে ${cash(+slip.cut)}। কারণ লিখিত জানতে চান।`,
+            `${cash(+slip.cut)} was deducted. Ask for the reason in writing.`,
           )
         : "",
       t(
-        `এই হিসাবে হাতে থাকে $${n(takeHome)}।`,
-        `That leaves $${n(takeHome)} in hand.`,
+        `এই হিসাবে হাতে থাকে ${cash(takeHome)}।`,
+        `That leaves ${cash(takeHome)} in hand.`,
       ),
     ].filter(Boolean);
   }
@@ -1450,6 +1489,8 @@ function App() {
   // One line per fact, the same on every paper.
   const none = t("লেখা নেই", "Not stated");
   const usd = (v: number) => t(n(v) + " ডলার", "$" + n(v));
+  /** A difference in the currency both papers use. */
+  const own = (v: number) => (r?.localPay ? r.localPay.currency + " " : "$") + n(v);
   const signed = (v: number) => (v > 0 ? "+" : "−") + n(Math.abs(v));
   const cell = (text: string, empty = none): Cell =>
     text ? [text] : [empty, true];
@@ -1707,6 +1748,7 @@ function App() {
     if (row.key === "pay") {
       const other = c ? t("চুক্তিতে", "The contract") : t("অনুমতিতে", "The permission");
       const gap = c ? -(x.change ?? x.gap ?? 0) : (x.delta ?? 0);
+      const sum = (v: number) => (x.localPay ? own(v) : usd(v));
       if (row.tone === "ok")
         return [
           t("বেতন মিলেছে", "The pay matches"),
@@ -1721,8 +1763,8 @@ function App() {
       if (row.tone === "bad")
         return [
           gap > 0
-            ? t(`বেতন ${usd(gap)} বেশি বলছে`, `The offer says ${usd(gap)} more`)
-            : t(`বেতন ${usd(-gap)} কম বলছে`, `The offer says ${usd(-gap)} less`),
+            ? t(`বেতন ${sum(gap)} বেশি বলছে`, `The offer says ${sum(gap)} more`)
+            : t(`বেতন ${sum(-gap)} কম বলছে`, `The offer says ${sum(-gap)} less`),
           c
             ? t(
                 "চুক্তিতে যা লেখা, সাধারণত সেটাই পাবেন।",
@@ -1733,8 +1775,8 @@ function App() {
                 "Before you sign, check which figure the contract states.",
               ),
           t(
-            `${other} অন্য অঙ্ক লেখা। আপনি ${usd(offerPay ?? 0)} বলছেন কেন? লিখে দিন।`,
-            `${other} states a different figure. Why do you say ${usd(offerPay ?? 0)}? Please put it in writing.`,
+            `${other} অন্য অঙ্ক লেখা। আপনি ${sum(x.localPay?.amount ?? offerPay ?? 0)} বলছেন কেন? লিখে দিন।`,
+            `${other} states a different figure. Why do you say ${sum(x.localPay?.amount ?? offerPay ?? 0)}? Please put it in writing.`,
           ),
         ];
       return [
@@ -1816,6 +1858,7 @@ function App() {
     if (!offer) return trySample();
     if (screen !== "report") return;
     choose(key);
+    show("fact");
     if (innerWidth <= 1120)
       setTimeout(
         () =>
@@ -1971,6 +2014,8 @@ function App() {
       {listen}
     </div>
   );
+  const hasTerms =
+    !!r && (r.clauses.some((c) => !isPayment(c)) || !!contract || !!anchors.offer?.length);
   const icon = { ok: <Check />, bad: <X />, nil: <CircleHelp /> };
   const counts = (["bad", "nil", "ok"] as const)
     .map((tone) => ({ tone, hits: rows.filter((x) => x.tone === tone) }))
@@ -1979,7 +2024,7 @@ function App() {
     <>
       <div
         className={
-          "app " + screen + (screen === "report" && r?.notice ? " notice" : "") + (reading ? " reading" : "") + (over ? " over" : "")
+          "app " + screen + " at-" + (screen === "report" ? part : screen === "budget" ? sum : book) + ((screen === "budget" && !calc) || (screen === "evidence" && !payments.length) ? " bare" : "") + (screen === "report" && r?.notice ? " notice" : "") + (reading ? " reading" : "") + (over ? " over" : "")
         }
         onDragOver={(e) => {
           e.preventDefault();
@@ -2174,12 +2219,12 @@ function App() {
                         <strong>
                             {r.gap < 0
                               ? t(
-                                  `একই চাকরির কাগজ হলে চুক্তিতে $${n(-r.gap)} কম। সই করার আগে লিখিত কারণ চান।`,
-                                  `If both papers are for the same job, the contract pays $${n(-r.gap)} less. Ask why in writing before you sign.`,
+                                  `একই চাকরির কাগজ হলে চুক্তিতে ${own(-r.gap)} কম। সই করার আগে লিখিত কারণ চান।`,
+                                  `If both papers are for the same job, the contract pays ${own(-r.gap)} less. Ask why in writing before you sign.`,
                                 )
                               : t(
-                                  `একই চাকরির কাগজ হলে চুক্তিতে $${n(r.gap)} বেশি। কোনটি ঠিক, লিখিত জেনে নিন।`,
-                                  `If both papers are for the same job, the contract pays $${n(r.gap)} more. Ask in writing which one is right.`,
+                                  `একই চাকরির কাগজ হলে চুক্তিতে ${own(r.gap)} বেশি। কোনটি ঠিক, লিখিত জেনে নিন।`,
+                                  `If both papers are for the same job, the contract pays ${own(r.gap)} more. Ask in writing which one is right.`,
                                 )}
                         </strong>
                       ) : r.delta == null ? (
@@ -2585,6 +2630,19 @@ function App() {
                     </button>
                   </section>
                 )}
+                  <Parts
+                    label={t("ফলাফলের অংশ", "Parts of the result")}
+                    at={part}
+                    set={show}
+                    list={[
+                      ["signs", t("সতর্কতা", "Warnings")],
+                      !r.notice && ["fact", t("তুলনা", "Compare")],
+                      ["agency", t("এজেন্সি", "Agency")],
+                      hasTerms && ["terms", t("শর্ত", "Terms")],
+                      ["next", t("করণীয়", "To do")],
+                    ]}
+                  />
+                  <div className="part" hidden={part !== "signs"}>
                   {needs(r).length > 0 && live !== "wait" && (
                     <Missing
                       key={run + needs(r).join()}
@@ -2605,16 +2663,8 @@ function App() {
                     t={t}
                     n={n}
                   />
-                  {r.delta == null && !r.notice && (
-                    <div className="card">
-                      <h3>{t("যা করতে পারেন", "What you can do")}</h3>
-                      <ul>
-                        {gaps(r).map((g) => (
-                          <li key={g}>{g}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  </div>
+                  <div className="part" hidden={part !== "fact"}>
                   <section className="card" id="fact">
                     <div className="between">
                       <h3 aria-live="polite">{detail(r)[0]}</h3>
@@ -2807,6 +2857,8 @@ function App() {
                       </button>
                     </section>
                   )}
+                  </div>
+                  <div className="part" hidden={part !== "agency"}>
                   <div className="card">
                     <h3>{t("এজেন্সি ও টাকা", "Agency and payment")}</h3>
                     {r.clauses.filter(isPayment).map(clauseLine)}
@@ -2910,9 +2962,9 @@ function App() {
                     </div>
                   )}
                   </div>
-                  {(r.clauses.some((c) => !isPayment(c)) ||
-                    contract ||
-                    !!anchors.offer?.length) && (
+                  </div>
+                  <div className="part" hidden={part !== "terms"}>
+                  {hasTerms && (
                     <div className="card">
                       <h3>{t("কথা ও শর্ত", "Promises and terms")}</h3>
                       {r.clauses.filter((c) => !isPayment(c)).map(clauseLine)}
@@ -2923,6 +2975,18 @@ function App() {
                       )}
                     </div>
                   )}
+                  </div>
+                  <div className="part" hidden={part !== "next"}>
+                  {r.delta == null && !r.notice && (
+                    <div className="card">
+                      <h3>{t("যা করতে পারেন", "What you can do")}</h3>
+                      <ul>
+                        {gaps(r).map((g) => (
+                          <li key={g}>{g}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <div className="row space">
                     <button className="button" onClick={() => go("budget")}>
                       {t("খরচ কত মাসে উঠবে?", "When will I break even?")}
@@ -2930,14 +2994,8 @@ function App() {
                     <button
                       className="button"
                       onClick={() => {
+                        showBook("letter");
                         go("evidence");
-                        setTimeout(
-                          () =>
-                            document
-                              .querySelector("#complaint")
-                              ?.scrollIntoView(),
-                          50,
-                        );
                       }}
                     >
                       {t("অভিযোগ লিখে দিন", "Write a complaint")}
@@ -2962,6 +3020,10 @@ function App() {
                       {t("সম্পাদনা", "Edit")}
                     </button>
                     {official}
+                  </div>
+                  {r.destination && (
+                    <Destinations key={r.destination} en={en} guide={guide} code={r.destination} />
+                  )}
                   </div>
                 </>
               )}
@@ -2996,7 +3058,18 @@ function App() {
                     </p>
                   )}
                 </section>
-                <div className="card">
+                <Parts
+                  label={t("হিসাবের অংশ", "Parts of the calculation")}
+                  at={sum}
+                  set={showSum}
+                  list={[
+                    ["cost", t("খরচ", "Costs")],
+                    ["pay", t("আয়", "Pay")],
+                    ["loan", t("ঋণ", "Loan")],
+                    ["more", t("বিস্তারিত", "Details")],
+                  ]}
+                />
+                <div className="card" hidden={sum === "more"}>
                 {both && (
                 <div className="swap" role="group" aria-label={t("কোন বেতন ধরে হিসাব", "Pay to use")}>
                   {[r!.pay, r!.contractPay].includes(+income) && (
@@ -3030,6 +3103,7 @@ function App() {
                   )}
                 </div>
                 )}
+                <div className="part" hidden={sum !== "cost"}>
                 {field(
                   costLabels.cost,
                   money.cost,
@@ -3048,6 +3122,8 @@ function App() {
                   (family) => setMoney({ ...money, family }),
                   [0, 40000, 500],
                 )}
+                </div>
+                <div className="part" hidden={sum !== "pay"}>
                 {r?.localPay && (
                   <p className="info">
                     {t("অফারে পাওয়া অঙ্ক", "Amount in the offer")}{" "}
@@ -3117,13 +3193,9 @@ function App() {
                         "Ask a bank or exchange house for today's rate and enter it.",
                       )}
                 </small>
-                <details
-                  className="import"
-                  open={!!(borrowed || loan) || undefined}
-                >
-                  <summary>
-                    {t("ঋণের কিস্তি (ঐচ্ছিক)", "Loan repayments (optional)")}
-                  </summary>
+                </div>
+                <div className="part loan" hidden={sum !== "loan"}>
+                  <h3>{t("ঋণের কিস্তি (ঐচ্ছিক)", "Loan repayments (optional)")}</h3>
                   <p>
                     {t(
                       "যাওয়ার খরচে ঋণের আসল একবার রাখুন। সুদ ও ফি শুধু নিচে দিন।",
@@ -3166,7 +3238,7 @@ function App() {
                       )}
                     </small>
                   </details>
-                </details>
+                </div>
                 {r?.fee && (
                   <p className="info">
                     {t(
@@ -3185,14 +3257,19 @@ function App() {
                   {t("হিসাব করুন", "Calculate")}
                 </button>
                 </div>
+                {!calc && sum === "more" && (
+                  <p className="card">
+                    {t("আগে খরচ ও আয় লিখে হিসাব করুন।", "Enter your costs and pay first.")}
+                  </p>
+                )}
                 {calc && (
-                  <details className="card import rates">
-                    <summary>
+                  <section className="card rates" hidden={sum !== "more"}>
+                    <h3>
                       {t(
-                        "বিনিময় হার বদলালে কী হবে?",
+                        "বিনিময় হার বদলালে কী হবে?",
                         "What if the exchange rate changes?",
                       )}
-                    </summary>
+                    </h3>
                     <p>
                       {t(
                         "শুধু বিনিময় হার বদলে দেখানো। খরচ ও কিস্তি একই ধরা। এটি পূর্বাভাস নয়।",
@@ -3221,13 +3298,13 @@ function App() {
                             )}
                       </p>
                     ))}
-                  </details>
+                  </section>
                 )}
                 {calc && (
-                  <details className="card import">
-                    <summary>
+                  <section className="card" hidden={sum !== "more"}>
+                    <h3>
                       {t("হিসাবের বিস্তারিত", "See the working")}
-                    </summary>
+                    </h3>
                     <p>
                       {t(
                         "কিস্তি বাদে প্রতি মাসে থাকবে",
@@ -3291,7 +3368,7 @@ function App() {
                         </details>
                       </>
                     )}
-                  </details>
+                  </section>
                 )}
               </>
             )}
@@ -3333,6 +3410,17 @@ function App() {
                     </p>
                   )}
                 </div>
+                <Parts
+                  label={t("খাতার অংশ", "Parts of the records")}
+                  at={book}
+                  set={showBook}
+                  list={[
+                    ["paid", t("টাকা ও রসিদ", "Payments"), payments.length],
+                    ["slip", t("পে-স্লিপ", "Payslip")],
+                    ["letter", t("অভিযোগ", "Complaint")],
+                  ]}
+                />
+                <div className="part" hidden={book !== "paid"}>
                 <div className="card">
                   <form
                     className="stack"
@@ -3418,8 +3506,9 @@ function App() {
                   }}
                 />
                 </div>
-                <div className="card">
-                  <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
+                </div>
+                <div className="card" hidden={book !== "slip"}>
+                  <h3>{t("পে-স্লিপ মেলান", "Check a payslip")}</h3>
                   <Payslip
                     key={generation}
                     api={api}
@@ -3430,7 +3519,7 @@ function App() {
                       setMonth("");
                       changed();
                     }}
-                    contractPay={r?.contractMonthly ? r.contractPay : null}
+                    contractPay={promised}
                     apply={(v) => {
                       setSlip(v);
                       setMonth("full");
@@ -3512,7 +3601,7 @@ function App() {
                     ) : null}
                   </div>
                 </div>
-                <div className="card">
+                <div className="card" hidden={book !== "letter"}>
                   <h3 id="complaint">
                     {t("অভিযোগ প্রস্তুত করুন", "Prepare a complaint")}
                   </h3>
@@ -3664,13 +3753,11 @@ function App() {
             )}
             </div>
             <div className="more">
-              {(home || (screen === "report" && r?.destination)) && (
-                <Destinations
-                  key={home ? "" : r!.destination}
-                  en={en}
-                  guide={guide}
-                  code={home ? undefined : r!.destination!}
-                />
+              {home && (
+                <details className="card import">
+                  <summary>{t("দেশের তথ্য দেখুন", "Facts about a country")}</summary>
+                  <Destinations en={en} guide={guide} />
+                </details>
               )}
               {home && (
                 <>

@@ -27,15 +27,23 @@ DAILY = 10
 MANY = 3
 PHONE = re.compile(r"(?<!\d)(?:\+?88)?(01[3-9](?:[ -]?\d){8})(?!\d)")
 BAD_LICENCE = {"cancelled", "suspended", "server_locked", "expired", "unlisted", "conflict"}
+MONEY_SIGN = r"[a-z]{2,3}|\$|৳|€"
+# The other side pays, or it is a fee paid to the government site or by a traceable pay order.
+PAID_FOR = re.compile(normalize("NFC", r"\b(?:employer|company|first party)\b.{0,60}\bpay|নিয়োগকর্তা|কোম্পানি|আবেদন ফি|application fee"
+                                r"|gov\.bd|পে[- ]?অর্ডার|pay order|সার্ভিস চার্জ"), re.I)
 FLAGS = {
-    "wallet": r"(?:বিকাশ|নগদ নম্বর|নগদে পাঠা|রকেট|bkash|nagad).{0,40}",
+    "wallet": r"(?:বিকাশ|নগদ নম্বর|নগদে পাঠা|রকেট|bkash|nagad|গুগল পে|google pay|ওয়েস্টার্ন ইউনিয়ন|western union|usdt).{0,40}",
+    "pay_first": rf"\b(?:pay|send|deposit|transfer)\b.{{0,50}}\b(?:fees?|charges?|deposit|advance|security)\b|\b(?:pay|send|deposit)\b.{{0,6}}\d[\d,]*\s?(?:taka|tk|bdt|টাকা)|\bpayment of\W{{0,3}}(?:{MONEY_SIGN})?\s?\d[\d,]*"
+                 r"|(?:আগে|অগ্রিম|অ্যাডভান্স|এডভান্স).{0,30}(?:টাকা|ফি(?!\S))|টাকা.{0,20}(?:অগ্রিম|অ্যাডভান্স|এডভান্স)|(?:টাকা|হাজার|লাখ) (?:দিলেই?|না দিলে)"
+                 r"|(?:টাকা|(?<!\S)ফি) .{0,12}(?:জমা দিন|জমা দিতে হবে|জমা করুন|পাঠান|পাঠাতে হবে|দিতে হবে)",
+    "no_interview": r"(?:no|without(?: any)?) interview|(?:ইন্টারভিউ|সাক্ষাৎকার) (?:ছাড়া|লাগবে না|নেই)|start work immediately",
     "guarantee": r"(?:১০০ ?%|100 ?%|শতভাগ).{0,20}(?:গ্যারান্টি|নিশ্চিত|guarantee)|(?:visa|job|ভিসা|চাকরি) (?:is )?(?:guaranteed|গ্যারান্টি)",
     "visit_visa": r"(?:tourist|visit|free) visa|(?:টুরিস্ট|ট্যুরিস্ট|ভিজিট|ফ্রি) ভিসা",
     "secret": r"কাউকে (?:কিছু )?(?:বলবেন|জানাবেন) না|(?:do not|don't|don’t) tell (?:anyone|anybody)",
     "passport": r"পাসপোর্ট.{0,25}(?:জমা রাখ|আমাদের কাছে থাক|রেখে দে)|" + WARNINGS["passport"],
     "no_receipt": r"রসিদ (?:ছাড়া|হবে না|দেওয়া হবে না)|" + WARNINGS["receipt"] + r"|(?:no|without) receipt",
 }
-DENIED = re.compile(r"\b(?:never|no|not|don't|don’t|avoid)\b(?! receipt| tell)|(?:করবেন|দেবেন|পাঠাবেন|যাবেন|নেবেন|দিবেন) না", re.I)
+DENIED = re.compile(r"\b(?:never|no|not|don't|don’t|avoid)\b(?! receipt| tell| interview| experience| agen)|(?:করবেন|দেবেন|পাঠাবেন|যাবেন|নেবেন|দিবেন) না", re.I)
 Reason = Literal["cash_now", "no_receipt", "no_job", "pay_changed", "passport", "threat", "no_refund"]
 
 
@@ -45,9 +53,11 @@ def flags(text):
     if quote := pressure_quote(text):
         found.append(dict(kind="cash_now", quote=quote[:120]))
     for kind, pattern in FLAGS.items():
+        if kind == "pay_first" and quote:
+            continue  # the same demand must not count as two signs
         for part in re.split(r"[.!?;।\n]+", text):
             match = re.search(normalize("NFC", pattern), part, re.I)
-            if match and (kind == "secret" or not DENIED.search(part)):
+            if match and (kind in ("secret", "no_interview") or not DENIED.search(part)) and not (kind == "pay_first" and PAID_FOR.search(part)):
                 found.append(dict(kind=kind, quote=match[0].strip()[:120]))
                 break
     return found

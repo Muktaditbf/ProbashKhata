@@ -28,17 +28,25 @@ def fits(p):
     ), "overflow"
 
 
-def sample(p):
+def part(p, name):
+    """Open one part of the page, as a person would."""
+    p.locator(f".parts [data-part={name}]").click()
+
+
+def sample(p, name="fact"):
     p.locator(".sub button").first.click()
-    p.locator(".match").wait_for()
+    p.locator(".parts").wait_for()
+    if name:
+        part(p, name)
 
 
-def submit(p, text):
+def submit(p, text, name="fact"):
     """Replace the offer from the report or home screen and check it."""
     p.goto(URL)
     p.locator("#offer-text").fill(text)
     p.locator(".box .primary").click()
-    p.locator("#fact").wait_for()
+    p.locator(".parts").wait_for()
+    part(p, name)
 
 
 def u1_source(p):
@@ -86,7 +94,7 @@ def u1_guidance(p):
         (PUBLISHED, "basic monthly pay"),
         (PUBLISHED.replace("USD 345", "Basic USD 345/month"), "side by side"),
     ):
-        submit(p, text)
+        submit(p, text, "next")
         shown = p.locator("article ul").inner_text()
         assert expected in shown, (text, shown)
         language(p, False)
@@ -124,12 +132,13 @@ def u2_messages(p):
 
 def u2_focus(p):
     """Keyboard and screen reader users land on the new screen's heading."""
-    sample(p)
+    sample(p, None)
     on_heading = "document.activeElement.matches('#read h2')"
     assert p.evaluate(on_heading)
+    part(p, "next")
     p.locator(".space button").first.focus()
     p.keyboard.press("Enter")
-    p.locator(".grid").wait_for()
+    p.locator(".knob").first.wait_for()
     assert p.evaluate(on_heading)
 
 
@@ -221,6 +230,7 @@ def u5_government(p):
         "jobs": ["Machine Operator"], "currency": "MYR", "pay": 1700, "high": 1700, "period": "monthly", "fee": "Free",
         "url": "https://www.oep.gov.bd/job-circulars/blue", "sameJobs": True, "samePay": False, "otherName": False}})
     p.locator(".say.bad").wait_for()
+    part(p, "fact")
     assert "MYR ১,৭০০" in p.locator(".board").inner_text() and "১২:৩০" in p.locator(".live").inner_text()
     assert p.locator(".live a").get_attribute("href").endswith("/blue")
     fits(p)
@@ -273,13 +283,14 @@ def u7_missing(p):
     card.locator(".primary").click()
     card.get_by_text("লাইসেন্স নম্বর").wait_for()
     card.get_by_role("button", name="জানি না").click()
+    part(p, "fact")
     p.locator(".board").get_by_text("MYR ২,৭০০").wait_for()
     assert "Packing" in p.locator(".board").inner_text() and p.locator(".missing").count() == 0
 
 
 def u7_watch(p):
     """Signs are shown with their words, a report can be sent and taken back."""
-    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. আজই ৫০,০০০ টাকা বিকাশ করুন। রসিদ পরে দেব।")
+    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. আজই ৫০,০০০ টাকা বিকাশ করুন। রসিদ পরে দেব।", "signs")
     box = p.locator(".watch")
     box.get_by_text("প্রতারণার জোরালো লক্ষণ").wait_for()
     p.locator(".say.bad").wait_for()
@@ -308,7 +319,7 @@ def u7_news(p):
         "name": "Blue Mill", "agency": False, "state": "done", "stories": [
             {"url": "https://bdnews24.com/x", "title": "Workers fly out", "source": "bdnews24", "date": "2026-11-24", "quote": "joined Blue Mill", "label": "neutral"},
             {"url": "https://www.tbsnews.net/y", "title": "Case filed", "source": "TBS", "date": "2026-10-04", "quote": "sued Blue Mill", "label": "accused"}]}]}))
-    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. Monthly basic salary MYR 1700")
+    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. Monthly basic salary MYR 1700", "signs")
     box = p.locator(".watch")
     box.get_by_text("Case filed").wait_for()
     assert "Case filed" in box.locator(".line").first.inner_text() and "নিরাপদ ধরে নেবেন না" in box.inner_text()
@@ -330,33 +341,34 @@ def u2_late_reply(p):
 
 def records(p):
     """Open the sample's record screen in English."""
-    sample(p)
+    sample(p, "next")
     language(p, True)
     p.get_by_role("button", name="Write a complaint").click()
-    p.locator("input[name=month]").first.wait_for()
+    p.locator("#complaint").wait_for()
 
 
 def fill_slip(p, base, cut, extra):
     for i, v in enumerate((base, cut, extra)):
-        p.locator(".grid").nth(1).locator("input").nth(i).fill(v)
+        p.locator(".grid:visible input").nth(i).fill(v)
 
 
 def u3_payslip(p):
     """Only a full month is compared, and a deduction is a question, not a debt."""
     records(p)
+    part(p, "slip")
     fill_slip(p, "280", "20", "0")
     assert p.get_by_text("below the contract").count() == 0
     p.get_by_label("Yes, a full month").check()
-    result = p.locator("[aria-live]").inner_text()
+    result = p.locator("[aria-live]:visible").inner_text()
     assert "$20 below the contract" in result and "$20 was deducted" in result, result
     assert "$260" in result, result
     p.get_by_label("No, or I had absences").check()
-    result = p.locator("[aria-live]").inner_text()
+    result = p.locator("[aria-live]:visible").inner_text()
     assert "partial month" in result and "$20" not in result, result
     assert p.get_by_label("Payslip figures").count() == 0
     p.get_by_label("Yes, a full month").check()
     fill_slip(p, "10", "20", "0")
-    assert "Check the values" in p.locator("[aria-live]").inner_text()
+    assert "Check the values" in p.locator("[aria-live]:visible").inner_text()
     fits(p)
 
 
@@ -371,11 +383,13 @@ def u3_draft(p):
 
     p.on("dialog", answer)
     records(p)
+    part(p, "paid")
     for title, amount, receipt in (("Medical", "10000", True), ("Broker", "20000", False)):
         p.locator(".grid input").nth(0).fill(title)
         p.locator(".grid input").nth(1).fill(amount)
         p.get_by_label("Have receipt").set_checked(receipt)
         p.get_by_text("Add payment").click()
+    part(p, "letter")
     tops = p.locator("fieldset").last.locator("label").evaluate_all(
         "all=>all.map(e=>e.getBoundingClientRect().top)"
     )
@@ -383,8 +397,8 @@ def u3_draft(p):
     create, box = p.get_by_text("Create draft"), p.locator(".draft")
     create.click()
     text = box.input_value()
-    for part in ("Sample data", "Food at employee", "$45 more", "30,000", "20,000", "1. My account"):
-        assert part in text, (part, text)
+    for words in ("Sample data", "Food at employee", "$45 more", "30,000", "20,000", "1. My account"):
+        assert words in text, (words, text)
     p.get_by_label("Contract text").uncheck()
     p.get_by_label("Broker").uncheck()
     assert p.get_by_text("Your wording is kept").count() == 1
@@ -408,11 +422,11 @@ def u3_draft(p):
 
 def u4_loan(p):
     """Two plain questions build the schedule. A cleared answer drops the old one."""
-    sample(p)
+    sample(p, "next")
     language(p, True)
     p.get_by_role("button", name="When will I break even?").click()
-    p.locator(".import summary").first.click()
-    fields, box = p.locator(".import input"), p.locator(".summary")
+    part(p, "loan")
+    fields, box = p.locator(".loan input"), p.locator(".summary")
 
     def loan(*values):
         for i, value in enumerate(values):
@@ -430,7 +444,7 @@ def u4_loan(p):
     assert box.count() == 0
     # Typing an uneven schedule is left as typed.
     p.get_by_text("Instalments are not equal").click()
-    lines = p.locator(".import textarea")
+    lines = p.locator(".loan textarea")
     lines.fill("12 10000 500 50\n12 10000 300 50")
     p.get_by_text("Calculate", exact=True).click()
     box.wait_for()
@@ -449,6 +463,9 @@ def u4_permissions(p):
     ):
         submit(p, base + pay)
         shown = p.locator("article").inner_text()
+        for name in ("agency", "next"):
+            part(p, name)
+            shown += p.locator("article").inner_text()
         assert expected in shown and "1,19,450" in shown, (pay, shown)
     submit(p, "RL-2818 Serbia 49.00.0000.000.047.00.0060.26.114 27/12/2026 SLABOLJUB LUKA PR GRADEVINSKA RADNJA VAVA 01 DUBOVAC Cleaning Worker EUR 650")
     shown = p.locator(".match").inner_text()
@@ -467,8 +484,27 @@ def u4_contract_gap(p):
     fits(p)
 
 
+def u4_local_currency(p):
+    """A pay cut and a payslip are compared in the contract's own money."""
+    language(p, True)
+    paper = "Malaysia. Employer: Blue Mill. Position: Packer. Basic monthly salary MYR "
+    submit(p, paper + "1700")
+    p.get_by_role("button", name="Add it", exact=True).click()
+    p.locator("#contract-text").fill(paper + "1500")
+    p.locator(".box .primary").click()
+    p.locator(".reason strong").get_by_text("pays MYR 200 less").wait_for()
+    p.locator("nav > button").nth(2).click()
+    part(p, "slip")
+    fill_slip(p, "1400", "50", "0")
+    p.get_by_label("Yes, a full month").check()
+    result = p.locator("[aria-live]:visible").inner_text()
+    assert "MYR 100 below the contract" in result and "MYR 1,350" in result and "$" not in result, result
+    fits(p)
+
+
 def u4_destinations(p):
     language(p, True)
+    p.get_by_text("Facts about a country").click()
     choose = p.locator(".dest-head select")
     for code in ("SA", "MY", "SG", "AE", "QA"):
         choose.select_option(code)
@@ -485,19 +521,23 @@ def u4_destinations(p):
     language(p, True)
     submit(p, "Qatar monthly basic salary QAR 1800")
     assert "QAR 1,800" in p.locator(".data").first.inner_text()
+    part(p, "next")
     p.get_by_role("button", name="When will I break even?").click()
+    part(p, "pay")
     assert p.locator(".pane .field select").input_value() == "QAR"
     inputs = p.locator(".grid input")
     assert inputs.nth(1).input_value() == ""  # a dollar rate is never reused for riyals
     for i, value in enumerate(["1800", "30", "12", "0"]):
         inputs.nth(i).fill(value)
+    part(p, "cost")
     for i, value in enumerate(["120000", "10000", "8000"]):
         p.locator(".knob .field input").nth(i).fill(value)
     p.get_by_role("button", name="Calculate", exact=True).click()
     p.locator(".summary h2").wait_for()
     assert "4 months" in p.locator(".summary h2").inner_text()
-    p.locator(".rates summary").click()
+    part(p, "more")
     assert "5% lower" in p.locator(".rates").inner_text()
+    part(p, "pay")
     p.once("dialog", lambda dialog: dialog.accept())
     p.locator(".pane .field select").select_option("SGD")
     assert inputs.nth(0).input_value() == inputs.nth(1).input_value() == ""
@@ -539,6 +579,7 @@ def u5_fix_pay(p):
     p.locator(".reason").get_by_text("$45 more").wait_for()
     p.locator("#fix").fill("305")
     p.locator(".reason").get_by_text("$5 more").wait_for()
+    part(p, "next")
     p.get_by_role("button", name="Edit", exact=True).click()
     text = p.locator("#offer-text").input_value()
     assert "Basic USD 305/month | Free food" in text and "345" not in text, text
@@ -554,6 +595,7 @@ def u5_live(p):
     assert p.locator(".summary").count() == 0  # nothing invented before the worker's own figures
     for i, value in enumerate(("480000", "15000", "6000")):
         p.locator(".knob .field input").nth(i).fill(value)
+    part(p, "pay")
     p.locator(".grid input").first.fill("300")
     p.get_by_text("32 months to break even").wait_for()
     p.locator(".grid input").first.fill("345")

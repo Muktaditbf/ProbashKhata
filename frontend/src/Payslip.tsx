@@ -1,7 +1,7 @@
 import { useState } from "react";
 type Fields = Record<
   string,
-  { value: number; currency: string; quote: string; page: number }
+  { value: number; currency: string | null; quote: string; page: number }
 >;
 type Preview = { fields: Fields; invalid: string[] };
 export default function Payslip({
@@ -17,7 +17,7 @@ export default function Payslip({
   update: (s: string) => void;
   apply: (s: { base: string; cut: string; additional: string }) => void;
   api: (path: string, data: object) => Promise<any>;
-  contractPay: number | null;
+  contractPay: { currency: string; amount: number } | null;
 }) {
   const t = (bn: string, eg: string) => (en ? eg : bn);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -51,7 +51,8 @@ export default function Payslip({
     preview &&
     preview.invalid.length === 0 &&
     ["basic", "net", "deductions", "allowance", "overtime"].every(
-      (k) => preview.fields[k]?.currency === "USD",
+      // A slip without a currency is read in the contract's own.
+      (k) => preview.fields[k] && [null, contractPay?.currency ?? preview.fields.basic?.currency].includes(preview.fields[k].currency),
     );
   async function confirm() {
     if (!contractPay || !checked || !complete) return;
@@ -64,8 +65,8 @@ export default function Payslip({
           same_job: true,
           full_month: true,
           no_absence: true,
-          monthly_basic: contractPay,
-          currency: "USD",
+          monthly_basic: contractPay.amount,
+          currency: contractPay.currency,
         },
       });
       if (result.comparison?.change == null) throw Error();
@@ -73,7 +74,7 @@ export default function Payslip({
       apply({
         base: String(f.basic.value),
         cut: String(f.deductions.value),
-        additional: (f.allowance.value + f.overtime.value).toFixed(2),
+        additional: (f.allowance.value + f.overtime.value + (f.bonus?.value ?? 0)).toFixed(2),
       });
       reset();
     } catch {
@@ -100,8 +101,8 @@ export default function Payslip({
         </label>
         <label className="field">
           {t(
-            "প্রতি লাইনে একটি খাত ও USD অঙ্ক লিখুন।",
-            "Use one labeled USD amount per line.",
+            "প্রতি লাইনে একটি খাত ও অঙ্ক লিখুন।",
+            "Write one labelled amount per line.",
           )}
           <textarea
             rows={6}
@@ -131,8 +132,8 @@ export default function Payslip({
             {!complete ? (
               <p>
                 {t(
-                  "পাঁচটি খাতের প্রতিটি একবার দিন।",
-                  "Enter each of the five USD fields exactly once.",
+                  "পাঁচটি খাতের প্রতিটি একবার, চুক্তির মুদ্রায় দিন।",
+                  "Enter each of the five amounts once, in the contract's currency.",
                 )}
               </p>
             ) : !contractPay ? (

@@ -26,12 +26,14 @@ export function ReadQuality({
         "Check the scan against the original, especially names and amounts.",
       )}
       {quality
-        .filter((x) => x.review.length)
+        // Stray marks and letters are not words anyone can check.
+        .map((x) => ({ page: x.page, words: x.review.map((y) => y.word).filter((y) => /[\p{L}\p{M}\d]{3}/u.test(y)).slice(0, 8) }))
+        .filter((x) => x.words.length)
         .map((row) => (
           <p key={row.page}>
             {t("পৃষ্ঠা ", "Page ")}
             {row.page} · {t("কম স্পষ্ট শব্দ", "Low OCR confidence")} —{" "}
-            {row.review.map((x) => x.word).join(" · ")}
+            {row.words.join(" · ")}
           </p>
         ))}
     </div>

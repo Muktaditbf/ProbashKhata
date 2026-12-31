@@ -18,9 +18,9 @@ with sync_playwright() as runtime:
 
     click("Overstated pay")
     page.locator("nav button").nth(1).click()
-    page.locator(".import summary").first.click()
+    page.locator(".parts [data-part=loan]").click()
     for i, value in enumerate(("240000", "10550", "24")):
-        page.locator(".import input").nth(i).fill(value)
+        page.locator(".loan input").nth(i).fill(value)
     click("Calculate")
     expect(page.locator(".summary")).to_contain_text("33 months")
     click("Saved")
@@ -35,6 +35,7 @@ with sync_playwright() as runtime:
     page.reload()
     click("Saved")
     page.locator(".case-item button").first.click()
+    page.locator(".parts [data-part=fact]").click()
     expect(page.locator(".match")).to_be_visible()
     page.locator("nav button").nth(1).click()
     click("Calculate")

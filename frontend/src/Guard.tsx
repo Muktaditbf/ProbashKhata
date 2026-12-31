@@ -369,6 +369,8 @@ export function Watch({
     cash_now: t("এখনই টাকা চাইছে", "Wants money right now"),
     no_receipt: t("রসিদ দিতে চাইছে না", "Avoids giving a receipt"),
     wallet: t("বিকাশ বা নগদে টাকা চাইছে", "Wants money by mobile wallet"),
+    pay_first: t("চাকরির আগে টাকা চাইছে", "Asks for money before the job"),
+    no_interview: t("ইন্টারভিউ ছাড়াই চাকরির কথা বলছে", "Offers a job without an interview"),
     guarantee: t("নিশ্চিত ভিসা বা চাকরির কথা বলছে", "Promises a guaranteed visa or job"),
     visit_visa: t("ভিজিট বা ফ্রি ভিসার কথা বলছে", "Talks of a visit or free visa"),
     secret: t("কাউকে বলতে মানা করছে", "Tells you to keep it secret"),

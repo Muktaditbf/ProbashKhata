@@ -13,7 +13,7 @@ The tests exercise supported paths with synthetic data. These results do not cer
 | F07 | Compares same-job monthly USD, daily or weekly hours, duration, meals, housing, leave and overtime | Only recognized phrases with comparable units. |
 | F08 | Flags money owed for leaving early, deductions, passport retention, uncertain overtime, return ticket, medical expenses, termination and probation language | Rule coverage is partial. No legal determination. |
 | F09 | Source links, OCR page references and four counted outcomes for six term groups | Edited or reopened text loses page anchors. Counts are term groups only. |
-| F10 | Preview labeled payslip figures and require confirmation before importing a comparable full month | UI imports USD. Unknown layouts require manual review. |
+| F10 | Preview labeled payslip figures and require confirmation before importing a comparable full month | Compared only in the contract's own currency. Unknown layouts require manual review. |
 | F11 | Costs, fixed conversion, living and family spending, complete repayment schedule and post-contract debt | User supplies amounts. Equal instalments need three answers. Anything above the loan is shown as interest and fees. No guessed rates or taxes. |
 | F12 | Offer and contract scenarios, optional extra earnings, recovery, budget limit and monthly cash flow | Projections assume fixed income, expenses and exchange rate. |
 | F13 | Read labeled BDT receipts, confirm before adding, flag duplicates, track receipt gaps and remaining budget | No storage of raw receipt images or bank integration. |

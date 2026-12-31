@@ -1138,14 +1138,7 @@
           },
           "currency": {
             "type": "string",
-            "enum": [
-              "USD",
-              "SAR",
-              "QAR",
-              "MYR",
-              "SGD",
-              "AED"
-            ],
+            "pattern": "^[A-Z]{3}$",
             "title": "Currency",
             "default": "USD"
           },
@@ -1267,11 +1260,7 @@
           },
           "currency": {
             "type": "string",
-            "enum": [
-              "USD",
-              "SAR",
-              "BDT"
-            ],
+            "pattern": "^[A-Z]{3}$",
             "title": "Currency"
           }
         },

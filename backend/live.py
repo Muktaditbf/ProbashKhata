@@ -58,7 +58,8 @@ def kept(key, load):
 
 
 def words(html):
-    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+    # The site escapes some names twice.
+    return " ".join(unescape(unescape(re.sub(r"<[^>]+>", " ", html))).split())
 
 
 def cards(html):
@@ -147,8 +148,10 @@ def find(paper, rows):
     for card in rows:
         keys = distinct(card["employer"], card["country"])
         hits = [w for w in keys if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)]
-        if card["country"] in places and any(len(w) > 2 for w in hits):
-            ranked.append((len(hits) / len(keys), card))
+        # A name such as "Y.B.J Sdn Bhd" has only single letters, so then the full name must be there.
+        full = plain(card["employer"]) in plain(text)
+        if card["country"] in places and (full or any(len(w) > 2 for w in hits)):
+            ranked.append((1 if full else len(hits) / len(keys), card))
     best = None
     for share, card in sorted(ranked, key=lambda x: -x[0])[:4]:
         info = kept(card["url"], lambda: detail(card["url"]))
