@@ -23,7 +23,11 @@ class Accuracy(unittest.TestCase):
             ("দক্ষিণ কোরিয়াতে মাসিক বেতন ২০,১০,৫৮০ ওন", "KR", ("KRW", 2010580)),
             # The basic wage, not the overtime, the fee or the total.
             ("Riyadh: salary SAR 1,400, OT SAR 9 per hour, visa fee BDT 350,000", "SA", ("SAR", 1400)),
+            ("saudi arabia salary sar 1200/-", "SA", ("SAR", 1200)),
+            ("Salary- 1200 riyal\nCountry- Saudi Arabia\nFood- 200 riyal", "SA", ("SAR", 1200)),
+            ("Malaysia, Johor factory, basic RM1700", "MY", ("MYR", 1700)),
             # Unclear pay stays unknown.
+            ("Saudi salary 1200-1500 riyal", "SA", None),
             ("Kuwait driver salary 120 KD, after 6 months 140 KD", "KW", None),
             ("লন্ডনে কেয়ার ভিসা, যুক্তরাজ্য। বার্ষিক বেতন £23,000", "GB", None),
             ("Malaysia: gross salary RM 2,400", "MY", None),

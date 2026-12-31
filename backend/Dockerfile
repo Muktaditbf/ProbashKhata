@@ -14,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 WORKDIR /app
 COPY backend/requirements.lock backend/requirements-postgres.txt /app/backend/
 RUN pip install --no-cache-dir -r backend/requirements-postgres.txt && pip check
+# ADD would give a folder it creates mode 644 too, and the app could not open it.
+RUN mkdir /app/.tessdata
 ADD --chmod=644 --checksum=sha256:1cd0129288d1f74f6661c35e638e487bd146a66bb732ecd9e011e48dcb0df623 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/ben.traineddata /app/.tessdata/
 ADD --chmod=644 --checksum=sha256:8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/eng.traineddata /app/.tessdata/
 COPY backend/*.py /app/backend/

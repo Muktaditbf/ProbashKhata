@@ -119,8 +119,8 @@ def near(token):
 
 # Riyal and dinar name several currencies. They are read as the money of the one country in the paper.
 LOCAL = {"SA": near("sr") + r"|sar|(?:saudi )?(?:riyal|rial)s?|(?:সৌদি )?রিয়াল", "QA": near("qr") + r"|qar|(?:qatari )?(?:riyal|rial)s?|(?:কাতারি )?রিয়াল",
-         "OM": r"omr|(?:omani )?(?:riyal|rial)s?|(?:ওমানি )?রিয়াল", "MY": r"myr|rm|ringgit|রি(?:ঙ্গি|ংগি)ত|আরএম",
-         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|dirhams?|দিরহাম", "BN": r"bnd|b\$|ব্রুন(?:াই|েই) ডলার",
+         "OM": r"omr|(?:omani )?(?:riyal|rial)s?|(?:ওমানি )?রিয়াল", "MY": r"myr|rm|ring?git|রি(?:ঙ্গি|ংগি)ত|আরএম",
+         "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|d[ie]rh[ae]ms?|দিরহাম", "BN": r"bnd|b\$|ব্রুন(?:াই|েই) ডলার",
          "KW": near("kd") + r"|kwd|(?:kuwaiti )?dinars?|(?:কুয়েতি )?দিনার", "BH": near(r"(?<!sdn )(?<!sdn\. )(?<!sdn\.)bhd|bd") + r"|(?:bahraini )?dinars?|(?:বাহরাইনি )?দিনার",
          "JO": near("jd") + r"|jod|(?:jordanian )?dinars?|(?:জর্ডানি(?:য়ান)? )?দিনার|জেডি", "LY": r"lyd|(?:libyan )?dinars?|(?:লিবি(?:য়ান|য়) )?দিনার",
          "IQ": r"iqd|(?:iraqi )?dinars?|(?:ইরাকি )?দিনার", "IT": r"eur|euros?|€|ইউরো", "DE": r"eur|euros?|€|ইউরো",
@@ -195,6 +195,9 @@ def local_amount(raw, code):
         text = confirmed[-1]
     if code not in CURRENCY:
         return None
+    # "1200/-" closes an amount and "Salary- 1200" opens one. Neither dash is a range.
+    text = re.sub(r"(?<=\d)\s*/[-=]", " ", text)
+    text = re.sub(rf"({PAY_LABEL.pattern})\s*[-–—]\s*", r"\1 ", text)
     own = [m.span() for m in CURRENCY[code].finditer(text)]
     # "Kuwaiti dinar" in a paper for Jordan is another currency, plain "dinar" is not.
     foreign = [m for k, pattern in CURRENCY.items() if k != code for m in pattern.finditer(text)
