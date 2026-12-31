@@ -15,7 +15,7 @@ WORKDIR /app
 COPY backend/requirements.lock backend/requirements-postgres.txt /app/backend/
 RUN pip install --no-cache-dir -r backend/requirements-postgres.txt && pip check
 COPY backend/*.py /app/backend/
-COPY backend/agencies.json /app/backend/
+COPY backend/agencies.json backend/destinations.json /app/backend/
 COPY backend/migrations /app/backend/migrations
 COPY docs/index.html /app/docs/
 COPY --from=ui /app/frontend/dist /app/frontend/dist

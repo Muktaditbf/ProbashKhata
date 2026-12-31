@@ -284,6 +284,41 @@ def u3_draft(p):
     fits(p)
 
 
+def u4_destinations(p):
+    language(p, True)
+    choose = p.locator(".dest-head select")
+    for code in ("SA", "MY", "SG", "AE", "QA"):
+        choose.select_option(code)
+        assert p.locator(".destinations a").first.get_attribute("href").startswith("https://")
+        fits(p)
+    p.locator(".wage summary").click()
+    p.locator(".wage select").select_option("basic")
+    p.locator(".wage input").fill("৯০০")
+    assert "Shortfall QAR 100" in p.locator(".wage").inner_text()
+    p.locator(".wage select").select_option("food")
+    assert p.locator(".wage input").input_value() == ""
+    language(p, False)
+    fits(p)
+    language(p, True)
+    submit(p, "Qatar monthly basic salary QAR 1800")
+    assert "QAR 1,800" in p.locator(".data").first.inner_text()
+    p.locator("article .space .primary").click()
+    assert p.locator("article .field select").input_value() == "QAR"
+    inputs = p.locator(".grid input")
+    for i, value in enumerate(["1800", "120000", "10000", "8000", "12", "30", "0"]):
+        inputs.nth(i).fill(value)
+    p.get_by_role("button", name="Calculate", exact=True).click()
+    p.locator(".summary h2").wait_for()
+    assert "4 months" in p.locator(".summary h2").inner_text()
+    p.locator(".rates summary").click()
+    assert "BDT per QAR" in p.locator(".rates").inner_text()
+    p.once("dialog", lambda dialog: dialog.accept())
+    p.locator("article .field select").select_option("SGD")
+    assert inputs.nth(0).input_value() == inputs.nth(5).input_value() == ""
+    assert p.locator(".summary").count() == 0
+    fits(p)
+
+
 def main():
     checks = {k: v for k, v in globals().items() if k.startswith("u") and k[1].isdigit()}
     chosen = sys.argv[1:] or list(checks)

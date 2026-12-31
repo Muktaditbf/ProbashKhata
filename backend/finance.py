@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .engine import Budget, monthly_surplus, recovery_months
+from .engine import Budget, monthly_surplus, recovery_months, rate_scenarios
 
 
 Amount = Annotated[Decimal, Field(ge=0, le=10**10, decimal_places=2)]
@@ -67,6 +67,7 @@ def project(plan: FinancedBudget):
     remaining = sum((row.payment for row in plan.schedule[plan.months:]), Decimal(0))
     # Cost recovery assumes a constant monthly surplus. It can exceed the term.
     return dict(
+        scenarios=rate_scenarios(plan, plan.cost + interest + fees),
         opening=opening,
         interest=interest,
         fees=fees,

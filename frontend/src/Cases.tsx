@@ -7,6 +7,7 @@ export type Snapshot = {
   offer: string;
   contract: string;
   income: string;
+  currency?: string;
   payslip: string;
   borrowed: string;
   loan: string;

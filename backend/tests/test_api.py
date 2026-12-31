@@ -208,3 +208,18 @@ class API(IsolatedAsyncioTestCase):
                 self.assertEqual((await call("POST", "/api/read", b"data"))[0], 200)
             self.assertEqual((await call("POST", "/api/read", b"data"))[0], 429)
         self.assertEqual((await call("POST", "/api/auth/register", self.creds))[0], 201)
+
+    async def test_read_only_destination_guide_and_saved_currency(self):
+        from backend.destinations import DATA
+        status, data, _ = await call("GET", "/api/destinations")
+        self.assertEqual((status, data), (200, DATA))
+        self.assertEqual((await call("POST", "/api/destinations", {}))[0], 405)
+        cookie = await self.register()
+        for currency in ("USD","SAR","QAR","MYR","SGD","AED"):
+            case = {"title": "synthetic", "income": "1000", "money": {"rate": "25"}}
+            if currency != "USD":
+                case["currency"] = currency
+            status, saved, _ = await call("POST", "/api/cases", case, cookie)
+            self.assertEqual(status, 201)
+            response = (await call("GET", "/api/cases/"+saved["id"], cookie=cookie))[1]
+            self.assertEqual(response["data"]["currency"], currency)

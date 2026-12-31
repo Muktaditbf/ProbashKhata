@@ -7,6 +7,7 @@ from math import ceil
 from unicodedata import normalize
 from pydantic import BaseModel, Field
 
+from .destinations import CURRENCY, destination, local_amount
 from .registry import DIRECTORY, CHECKED, SOURCE
 from .evidence import TERMS, findings, compare_terms
 
@@ -134,6 +135,21 @@ def pressure_quote(text):
 
 def analyze(query):
     text, contract = map(clean, (query.offer, query.contract))
+    named = destination(text)
+    countries = named | destination(contract)
+    mixed = len(countries) > 1
+    code = next(iter(named)) if named and not mixed and "VN" not in named else None
+    local = local_amount(query.offer, code) if code else None
+    local_contract = local_amount(query.contract, code) if code else None
+
+    def usd(value):
+        # A bare dollar sign in a foreign offer does not establish USD.
+        if mixed or any(pattern.search(value) for pattern in CURRENCY.values()):
+            return None
+        if countries - {"US", "VN"} and not re.search(r"\busd\b", value):
+            return None
+        return salary(value)
+
     ids = set(re.findall(r"(?<!\w)(?:rl|আরএল)[\s:-]*(demo|\d+)\b", text))
     rl = "RL" + ids.pop().upper() if len(ids) == 1 else ""
     demo = rl == "RLDEMO"
@@ -158,15 +174,15 @@ def analyze(query):
     unique = len(employers) == len(positions) == 1 and employers == positions and employers[0] in rows
     target = (
         employers[0]
-        if unique and context and (contains(text, "vietnam") or contains(text, "ভিয়েতনাম"))
+        if unique and not mixed and context and (contains(text, "vietnam") or contains(text, "ভিয়েতনাম"))
         else None
     )
-    pay = salary(text)
+    pay = usd(text)
     different_job = any(
         (contains(contract, r[0]) or contains(contract, r[1])) and r != target
         for r in candidates
     )
-    other = salary(contract) if not different_job else None
+    other = usd(contract) if not different_job else None
     comparable = bool(target and pay and demo and basis(text))
     alternatives = [r for r in rows if target and r != target and r[2] == pay and target[2] != pay]
     cross = alternatives[0] if len(alternatives) == 1 else None
@@ -174,7 +190,10 @@ def analyze(query):
     status = "unverified"
     if comparable:
         status = "mismatch" if difference else "matched"
-    elif not re.search(r"usd|ডলার|\$|\d+\s*(?:sar|রিয়াল|টাকা|bdt)", text):
+    elif not (
+        any(p.search(text) for p in CURRENCY.values()) and re.search(r"\d", text)
+        or re.search(r"usd|ডলার|\$|\d+\s*(?:sar|রিয়াল|টাকা|bdt)", text)
+    ):
         status = "missing"
     clauses = []
     evidence = {}
@@ -204,6 +223,10 @@ def analyze(query):
         fee = dict(limit=167000, currency="BDT", methods=["cheque", "bank_draft", "pay_order"],
                    after=["visa", "flight"], pages=pages, clause="ঝ")
     return dict(
+        destination=code,
+        mixedDestinations=mixed,
+        localPay=local,
+        localContractPay=local_contract,
         fee=fee,
         terms=terms,
         counts=counts,
@@ -226,7 +249,7 @@ def analyze(query):
         contractPay=other,
         change=change,
         clauses=clauses,
-        url=url if context else None,
+        url=url if context and not mixed else None,
         missingRL=not ids and not rl,
         monthly=basis(text),
         contractMonthly=basis(contract) and same_job,
@@ -253,9 +276,21 @@ def recovery_months(cost: Decimal, left: Decimal) -> int | None:
     return ceil(cost / left) if left > 0 else None
 
 
+def rate_scenarios(b: Budget, cost: Decimal):
+    """Vary BDT per pay unit only. Expenses and loan payments remain fixed in BDT."""
+    results = []
+    for percent in (-5, 5):
+        rate = b.rate * (100 + percent) / 100
+        left = monthly_surplus(b.model_copy(update={"rate": rate}))
+        results.append(dict(percent=percent, months=recovery_months(cost, left),
+                            balance=float(left * b.months - cost)))
+    return results
+
+
 def budget(b):
     left = monthly_surplus(b)
     return dict(
+        scenarios=rate_scenarios(b, b.cost),
         left=float(left),
         months=recovery_months(b.cost, left),
         balance=float(left * b.months - b.cost),

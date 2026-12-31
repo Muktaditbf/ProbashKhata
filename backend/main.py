@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .accounts import router, throttle
 from .database import Database, production
+from .destinations import catalogue
 from .documents import DocumentError
 from .reader import read_file
 from .receipts import receipt
@@ -93,6 +94,11 @@ def health(request: Request):
     with request.app.state.db.transaction() as sql:
         sql("SELECT 1 FROM accounts LIMIT 1")
     return {"ok": True}
+
+
+@app.get("/api/destinations")
+def destinations(request: Request):
+    return catalogue(request.app.state.db)
 
 
 @app.post("/api/check")

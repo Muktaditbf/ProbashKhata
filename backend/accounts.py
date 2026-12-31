@@ -66,6 +66,7 @@ class CaseData(Input):
     contract: str = Field(default="", max_length=16000)
     payments: list[Payment] = Field(default_factory=list, max_length=200)
     draft: str = Field(default="", max_length=50000)
+    currency: Literal["USD", "SAR", "QAR", "MYR", "SGD", "AED"] = "USD"
     income: NumberText = ""
     money: Money = Field(default_factory=Money)
     payslip: str = Field(default="", max_length=16000)

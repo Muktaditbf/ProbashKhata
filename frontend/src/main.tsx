@@ -21,6 +21,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import sample from "../../shared/sample.json";
+import Destinations, { useCatalogue } from "./Destinations";
 import Travel from "./Travel";
 import { findAmount, toDigits } from "./source";
 import { layoutDraft } from "./draft";
@@ -46,7 +47,12 @@ import "./style.css";
 
 type Anchor = { page: number; kind: string; quote: string };
 type Row = [string, string, number];
+type LocalAmount = { currency: string; amount: number };
 type Report = {
+  destination: string | null;
+  mixedDestinations: boolean;
+  localPay: LocalAmount | null;
+  localContractPay: LocalAmount | null;
   rl: string;
   sample: boolean;
   license: boolean;
@@ -85,6 +91,7 @@ type Entry = {
 };
 type Evidence = "offer" | "contract" | "check" | "slip";
 type Summary = {
+  scenarios: { percent: number; months: number | null; balance: number }[];
   months: number | null;
   balance: number;
   limit: number;
@@ -136,7 +143,10 @@ async function api(path: string, data: object) {
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }
+const currencies = ["USD", "SAR", "QAR", "MYR", "SGD", "AED"];
 function App() {
+  const guide = useCatalogue();
+  const [currency, setCurrency] = state("USD");
   const [en, setEn] = state(localStorage.lang === "en"),
     [screen, setScreen] = state<Screen>("home");
   const [active, setActive] = state<RecordKey | null>(null);
@@ -263,6 +273,7 @@ function App() {
     setContract(x.contract);
     pay(x.payments);
     setIncome(x.income);
+    setCurrency(x.currency || "USD");
     setMoney(x.money);
     setSlip(x.slip);
     setMonth(x.month);
@@ -299,6 +310,7 @@ function App() {
     setAnchors({});
     setQuality({});
     setActive(null);
+    setCurrency("USD");
     setLoan("");
     setBorrowed("");
     setPayslip("");
@@ -334,11 +346,12 @@ function App() {
       const x: Report = await api("check", { offer: a, contract: b });
       if (now !== version.current) return;
       result(x);
-      setIncome(
-        String(
-          (x.contractMonthly && x.contractPay) || (x.monthly && x.pay) || "",
-        ),
-      );
+      const usd = (x.contractMonthly && x.contractPay) || (x.monthly && x.pay);
+      const local = x.localPay?.currency;
+      // Preserve an existing budget's unit. A changed unit requires a new rate.
+      if (local && !money.rate && !income && !Number(money.extra))
+        setCurrency(local);
+      setIncome(usd && (currency === "USD" || x.sample) ? String(usd) : "");
       summary(null);
       go("report");
     } catch {
@@ -609,11 +622,11 @@ function App() {
   }
   const costLabels = {
     cost: t("যাওয়ার খরচ (৳)", "Migration cost (৳)"),
-    rate: t("১ ডলারে কত টাকা", "BDT per USD"),
+    rate: t("১ " + currency + " এ কত টাকা", "BDT per " + currency),
     living: t("নিজের মাসিক খরচ (৳)", "Monthly living cost (৳)"),
     family: t("পরিবারের বরাদ্দ (৳)", "Monthly family budget (৳)"),
     months: t("চুক্তি কত মাস", "Contract months"),
-    extra: t("বাড়তি আয় (ডলার/মাস)", "Extra USD/month"),
+    extra: t("বাড়তি আয় (" + currency + "/মাস)", "Extra " + currency + "/month"),
   };
   const actions: [Screen, typeof Calculator, string, string][] = [
     [
@@ -656,6 +669,22 @@ function App() {
     fixing.current = { id, ...(findAmount(text, v) || { start: 0, end: 0 }) };
     edit(!!contract);
     go("offer");
+  }
+  function localSource(id: "offer-text" | "contract-text", text: string) {
+    return (
+      <div className="source">
+        <small>
+          {t(
+            "বেতনের সময়কাল ও ধরন যাচাই করুন।",
+            "Confirm the pay period and basis.",
+          )}
+        </small>
+        <button onClick={() => fixAmount(id, text, null)}>
+          <PencilLine />
+          {t("লেখা ঠিক করুন", "Fix text")}
+        </button>
+      </div>
+    );
   }
   function sourceOf(
     id: "offer-text" | "contract-text",
@@ -710,7 +739,21 @@ function App() {
           "Enter the company, job title, country, memo number and date exactly as on the permission. If unknown, ask the agency for a copy.",
         ),
       );
-    if (!x.pay)
+    if (x.mixedDestinations)
+      list.push(
+        t(
+          "একাধিক দেশ পাওয়া গেছে। একই গন্তব্যের নথি দিন।",
+          "Several destinations found. Use documents for one destination.",
+        ),
+      );
+    else if (x.destination && !x.pay)
+      list.push(
+        t(
+          "চুক্তিতে মুদ্রা, বেতনের ধরন ও সময়কাল নিশ্চিত করুন।",
+          "Confirm the currency, pay basis and pay period in the contract.",
+        ),
+      );
+    else if (!x.pay)
       list.push(
         t(
           "ডলারে একটি বেতন লিখুন। একাধিক অঙ্ক বা অন্য মুদ্রা মেলানো যায় না।",
@@ -955,6 +998,7 @@ function App() {
               contract,
               payments,
               income,
+              currency,
               money,
               draft,
               slip,
@@ -1070,6 +1114,7 @@ function App() {
                 </button>
               ))}
             </div>
+            <Destinations en={en} guide={guide} />
             <div className="privacy">
               <ShieldCheck />
               {hint}
@@ -1215,9 +1260,17 @@ function App() {
                 )}
                 <div className="data">
                   <span>{t("অফার", "Offer")}</span>
-                  <b>{r.pay ? "$" + n(r.pay) : "—"}</b>
+                  <b>
+                    {r.localPay
+                      ? r.localPay.currency + " " + n(r.localPay.amount)
+                      : r.pay
+                        ? "$" + n(r.pay)
+                        : "—"}
+                  </b>
                 </div>
-                {sourceOf("offer-text", offer, r.pay)}
+                {r.localPay
+                  ? localSource("offer-text", offer)
+                  : sourceOf("offer-text", offer, r.pay)}
                 {anchors.offer?.map(pageNote)}
                 {r.reference && (
                   <div className="data match">
@@ -1283,14 +1336,27 @@ function App() {
                           </small>
                         ) : null}
                       </span>
-                      <b>{r.contractPay ? "$" + n(r.contractPay) : "—"}</b>
+                      <b>
+                        {r.localContractPay
+                          ? r.localContractPay.currency +
+                            " " +
+                            n(r.localContractPay.amount)
+                          : r.contractPay
+                            ? "$" + n(r.contractPay)
+                            : "—"}
+                      </b>
                     </div>
-                    {sourceOf("contract-text", contract, r.contractPay)}
+                    {r.localContractPay
+                      ? localSource("contract-text", contract)
+                      : sourceOf("contract-text", contract, r.contractPay)}
                     {anchors.contract?.map(pageNote)}
                   </>
                 )}
                 {contract && (
                   <Compare terms={r.terms} counts={r.counts} t={t} n={n} />
+                )}
+                {r.destination && (
+                  <Destinations en={en} code={r.destination} guide={guide} />
                 )}
                 <h3>{t("টাকা দেওয়ার আগে", "Before you pay")}</h3>
                 {r.clauses.filter(isPayment).map(clauseLine)}
@@ -1391,38 +1457,80 @@ function App() {
                 <p>
                   {r?.sample ? demo + " · " : ""}
                   {t(
-                    "মাসিক আয় ডলারে দিন। সুদ ও ফি থাকলে কিস্তি যোগ করুন।",
-                    "Enter monthly pay in USD. Add a repayment schedule to include interest and fees.",
+                    "নিশ্চিত মাসিক আয় ও বর্তমান বিনিময় হার দিন। সুদ ও ফি থাকলে কিস্তি যোগ করুন।",
+                    "Use confirmed monthly pay and your current exchange rate. Include interest and fees in the schedule.",
                   )}
                 </p>
+                <label className="field">
+                  {t("আয়ের মুদ্রা", "Pay currency")}
+                  <select
+                    value={currency}
+                    onChange={(e) => {
+                      if (
+                        (income || money.rate || Number(money.extra)) &&
+                        !window.confirm(
+                          t(
+                            "মুদ্রা বদলালে আয় ও বিনিময় হার মুছে যাবে। চালিয়ে যাবেন?",
+                            "Changing currency clears pay and the exchange rate. Continue?",
+                          ),
+                        )
+                      )
+                        return;
+                      setCurrency(e.target.value);
+                      setIncome("");
+                      setMoney({ ...money, rate: "", extra: "0" });
+                      sums.current++;
+                      summary(null);
+                      changed();
+                    }}
+                  >
+                    {currencies.map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+                {r?.localPay && (
+                  <small>
+                    {t("অফারে পাওয়া অঙ্ক", "Amount in offer")}{" "}
+                    {r.localPay.currency} {n(r.localPay.amount)} ·{" "}
+                    {t(
+                      "মাসিক আয় নিশ্চিত করে লিখুন।",
+                      "Confirm monthly income before entering it.",
+                    )}
+                  </small>
+                )}
                 <div className="row">
-                  {(
-                    [
-                      ["offer", r?.monthly && r.pay],
-                      ["contract", r?.contractMonthly && r.contractPay],
-                    ] as const
-                  ).map(([k, v]) =>
-                    v ? (
-                      <button
-                        key={k}
-                        className="button outline"
-                        aria-pressed={Number(income) === v}
-                        onClick={() => {
-                          setIncome(String(v));
-                          recalc(String(v));
-                        }}
-                      >
-                        {k === "offer"
-                          ? t("অফার", "Offer")
-                          : t("চুক্তি", "Contract")}{" "}
-                        ${n(v)}
-                      </button>
-                    ) : null,
-                  )}
+                  {currency === "USD" &&
+                    (
+                      [
+                        ["offer", r?.monthly && r.pay],
+                        ["contract", r?.contractMonthly && r.contractPay],
+                      ] as const
+                    ).map(([k, v]) =>
+                      v ? (
+                        <button
+                          key={k}
+                          className="button outline"
+                          aria-pressed={Number(income) === v}
+                          onClick={() => {
+                            setIncome(String(v));
+                            recalc(String(v));
+                          }}
+                        >
+                          {k === "offer"
+                            ? t("অফার", "Offer")
+                            : t("চুক্তি", "Contract")}{" "}
+                          ${n(v)}
+                        </button>
+                      ) : null,
+                    )}
                 </div>
                 <div className="grid">
                   {field(
-                    t("আয় (ডলার/মাস)", "Pay (USD/month)"),
+                    t(
+                      "আয় (" + currency + "/মাস)",
+                      "Pay (" + currency + "/month)",
+                    ),
                     income,
                     setIncome,
                   )}
@@ -1566,6 +1674,38 @@ function App() {
                       )}{" "}
                       {tk(calc.limit)}
                     </p>
+                    <details className="rates">
+                      <summary>
+                        {t(
+                          "বিনিময় হার বদলালে কী হবে?",
+                          "What if the exchange rate changes?",
+                        )}
+                      </summary>
+                      <p>
+                        {t(
+                          "শুধু বিনিময় হার বদলে হিসাব দেখানো হয়েছে। টাকায় খরচ ও কিস্তি স্থির। এটি পূর্বাভাস নয়।",
+                          "These scenarios vary only the exchange rate. BDT expenses and instalments stay fixed. Actual rates may differ.",
+                        )}
+                      </p>
+                      {calc.scenarios.map((row) => (
+                        <p key={row.percent}>
+                          <b>
+                            {t(
+                              "প্রতি " + currency + " এর দর",
+                              "BDT per " + currency,
+                            )}{" "}
+                            {row.percent > 0 ? "+" : ""}
+                            {n(row.percent)}%
+                          </b>
+                          {" · "}
+                          {row.months === null
+                            ? t("খরচ উঠবে না", "No break-even")
+                            : n(row.months) + t(" মাস", " months")}
+                          {" · "}
+                          {t("চুক্তি শেষে", "At contract end")} {tk(row.balance)}
+                        </p>
+                      ))}
+                    </details>
                   </section>
                 )}
               </>

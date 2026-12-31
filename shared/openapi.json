@@ -422,6 +422,22 @@
         }
       }
     },
+    "/api/destinations": {
+      "get": {
+        "summary": "Destinations",
+        "operationId": "destinations_api_destinations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/check": {
       "post": {
         "summary": "Check",
@@ -797,6 +813,19 @@
             "maxLength": 50000,
             "title": "Draft",
             "default": ""
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "SAR",
+              "QAR",
+              "MYR",
+              "SGD",
+              "AED"
+            ],
+            "title": "Currency",
+            "default": "USD"
           },
           "income": {
             "type": "string",
