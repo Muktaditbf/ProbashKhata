@@ -2047,3 +2047,14 @@ summary {
     background: #f7f9ff;
   }
 }
+::file-selector-button {
+  min-height: 32px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--wash);
+  color: var(--blue);
+  font: inherit;
+  font-weight: 600;
+}
