@@ -59,7 +59,7 @@ export async function speakLines(
       : fetch("/api/voice/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, lang: en ? "en" : "bn" }),
+          body: JSON.stringify({ text }),
         }).then((r) => {
           if (!r.ok) throw r;
           return r.blob();
@@ -68,9 +68,10 @@ export async function speakLines(
   const audio = (player ??= new Audio());
   audio.src = SILENCE;
   audio.play().catch(() => {});
+  let i = 0;
   try {
     let next = load(pieces[0]);
-    for (let i = 0; next; i++) {
+    for (; next; i++) {
       const sound = await next;
       if (mine !== turn) return;
       next = load(pieces[i + 1]);
@@ -86,7 +87,8 @@ export async function speakLines(
     }
     done();
   } catch {
-    if (mine === turn) done("failed");
+    // The free service has limits, so the device's own voice takes over.
+    if (mine === turn) browserSpeak(pieces.slice(i), en, done);
   }
 }
 

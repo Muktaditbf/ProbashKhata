@@ -35,6 +35,7 @@ services:
     environment:
       PK_DATABASE_URL: postgresql://pk_runtime:${PK_APP_PASSWORD}@postgres:5432/probash
       PK_ORIGIN: ${PK_ORIGIN:?Set the public https origin}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Address of your own proxy. Without it every visitor shares one rate limit.
       FORWARDED_ALLOW_IPS: ${PK_PROXY_IPS:-127.0.0.1}
     ports:

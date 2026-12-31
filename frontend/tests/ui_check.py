@@ -147,10 +147,12 @@ def u2_listen(p):
     """The whole report is queued in short lines, and Stop really stops."""
     p.add_init_script(SPEECH)
     p.on("dialog", lambda d: d.accept())
+    p.route("**/api/voice", lambda r: r.fulfill(json={"on": False}))
     p.goto(URL)
     sample(p)
     listen = p.locator(".listen")
     listen.click()
+    listen.get_by_text("থামান").wait_for()
     lines = p.evaluate("spoken.map(u=>[u.text,u.lang])")
     assert lines[0] == ["এখন টাকা দেবেন না", "bn-BD"], lines[0]
     assert lines[1][0].startswith("বেতনে অমিল"), lines[1]
@@ -170,6 +172,7 @@ def u2_dictate(p):
     """Each microphone failure has its own advice, and Stop discards late words."""
     p.add_init_script(SPEECH)
     p.on("dialog", lambda d: d.accept())
+    p.route("**/api/voice", lambda r: r.fulfill(json={"on": False}))
     p.goto(URL)
     language(p, True)
     mic = p.locator(".mic")

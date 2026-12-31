@@ -24,10 +24,11 @@ It compares the paper in the worker's hand with the pay and the fee limit writte
 - 50 job rows from 21 permissions in 9 countries and a dated copy of 2,862 agency entries. No Gulf or Malaysian permission is included.
 - Four outcomes only: matched, mismatch, missing, unverified. The app never says safe or fraud and gives no score.
 - Listed agency, confirmed representative and authority to collect money are three separate facts. The last two are never confirmed by the app.
-- Text recognition and written rules, no generative AI and no live government connection.
+- Results come from text recognition and written rules, never from a generative model. There is no live government connection.
+- Optional voice uses Google Gemini to write down speech and read text aloud. It does not judge an offer.
 - An account is optional. Saving is manual. The app never files a complaint or moves money.
 - Quotes, licence numbers and proper names are never translated.
-- React and Vite frontend, FastAPI backend. No paid or external runtime service.
+- React and Vite frontend, FastAPI backend. The only external runtime service is the optional voice.
 
 ## Brand Commitments
 The name ProbashKhata / প্রবাসখাতা and every existing feature stay. The look is set in docs/design.md.

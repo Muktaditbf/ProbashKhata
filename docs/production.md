@@ -15,6 +15,8 @@ Visit http://127.0.0.1:8000/ and /docs. Test accounts are optional. Use a tempor
 
 ## Staging with PostgreSQL
 
+Voice is optional. Set GEMINI_API_KEY in the server's private environment to turn it on, never in the repository or the frontend. Each address may send 15 recordings and 60 read-aloud pieces in five minutes. When Gemini refuses, read-aloud falls back to the device voice.
+
 Set PK_ORIGIN to the public HTTPS origin, without a trailing slash, and set independent PK_DB_PASSWORD and PK_APP_PASSWORD values via a secrets manager. Use different 32–128 character alphanumeric secrets. Keep all three variables available across restarts. The compose configuration creates a dedicated volume. Never point the test environment at real records.
 
 ```sh

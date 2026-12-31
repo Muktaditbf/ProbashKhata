@@ -1,8 +1,8 @@
-"""Speech through OpenAI. The key stays on the server and nothing is stored here."""
+"""Speech through Google Gemini. The key stays on the server and nothing is stored here."""
+import base64
 from functools import lru_cache
 import json
 import os
-import secrets
 from threading import BoundedSemaphore
 import urllib.error
 import urllib.request
@@ -16,50 +16,50 @@ from .accounts import throttle
 router = APIRouter(prefix="/api/voice")
 SLOTS = BoundedSemaphore(4)
 LIMIT = 2 * 1024 * 1024
-SOUNDS = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/wav": "wav"}
-HINT = {
-    "bn": "বিদেশে চাকরির অফার। বেতন, ডলার, রিয়াল, রসিদ, দালাল, এজেন্সি, চুক্তি।",
-    "en": "An overseas job offer. Salary, dollars, riyals, receipt, broker, agency, contract.",
-}
+SOUNDS = {"audio/webm": "audio/webm", "audio/ogg": "audio/ogg", "audio/mp4": "audio/m4a"}
+LANGS = {"bn": "Bengali", "en": "English"}
 
 
 def ready():
-    return bool(os.environ.get("OPENAI_API_KEY"))
+    return bool(os.environ.get("GEMINI_API_KEY"))
 
 
-def ask(path, body, kind):
-    base = os.environ.get("PK_OPENAI_URL", "https://api.openai.com/v1")
-    request = urllib.request.Request(base + path, body, {
-        "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"], "Content-Type": kind,
+def ask(model, parts, config):
+    base = os.environ.get("PK_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/models/")
+    body = json.dumps({"contents": [{"parts": parts}], "generationConfig": config}).encode()
+    request = urllib.request.Request(f"{base}{model}:generateContent", body, {
+        "x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json",
     })
     try:
-        with urllib.request.urlopen(request, timeout=40) as reply:
-            return reply.read()
+        with urllib.request.urlopen(request, timeout=25) as reply:
+            candidate = json.load(reply)["candidates"][0]
+        return candidate.get("content", {}).get("parts", [])
     except (urllib.error.URLError, TimeoutError) as error:
         # The provider's message can repeat private text, so only the status goes on.
         raise HTTPException(502, f"voice_{getattr(error, 'code', None) or 'offline'}") from None
+    except (KeyError, IndexError, ValueError):
+        raise HTTPException(502, "voice_empty") from None
 
 
-def transcribe(audio, ending, lang):
-    mark = secrets.token_hex(16)
-    fields = {"model": "gpt-transcribe", "languages[]": lang, "prompt": HINT[lang]}
-    parts = [f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-             for k, v in fields.items()]
-    parts.append(f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="a.{ending}"\r\n'
-                 f"Content-Type: audio/{ending}\r\n\r\n".encode() + audio + b"\r\n")
-    body = b"".join(parts) + f"--{mark}--\r\n".encode()
-    text = json.loads(ask("/audio/transcriptions", body, "multipart/form-data; boundary=" + mark))["text"]
-    return text.strip()[:4000]
+def transcribe(audio, kind, lang):
+    parts = ask("gemini-3.5-flash-lite", [
+        {"inlineData": {"mimeType": kind, "data": base64.b64encode(audio).decode()}},
+        {"text": f"Write down exactly what is said, in {LANGS[lang]}. Reply with the spoken words only. "
+                 "If nobody speaks, reply with NONE. The recording is about an overseas job offer."},
+    ], {"temperature": 0})
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    return "" if text.strip(".").upper() == "NONE" else text[:4000]
 
 
-# shortcut: gpt-4o-mini-tts is deprecated by OpenAI, move to its Realtime API before it shuts down
-@lru_cache(maxsize=128)
-def say(text, lang):
-    return ask("/audio/speech", json.dumps({
-        "model": "gpt-4o-mini-tts", "voice": "coral", "input": text, "response_format": "mp3",
-        "instructions": "Speak slowly, clearly and calmly in "
-        + ("natural Bangladeshi Bengali." if lang == "bn" else "simple English."),
-    }).encode(), "application/json")
+@lru_cache(maxsize=64)
+def say(text):
+    for part in ask("gemini-3.8-flash-lite-tts", [{"text": text}], {
+        "responseModalities": ["AUDIO"],
+        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+    }):
+        if "inlineData" in part:
+            return base64.b64decode(part["inlineData"]["data"])
+    raise HTTPException(502, "voice_empty")
 
 
 async def limited(request, group, limit, work, *args):
@@ -81,8 +81,8 @@ def status():
 
 @router.post("/hear")
 async def hear(request: Request, lang: str = "bn"):
-    ending = SOUNDS.get(request.headers.get("content-type", "").split(";")[0].strip().lower())
-    if not ending or lang not in HINT:
+    kind = SOUNDS.get(request.headers.get("content-type", "").split(";")[0].strip().lower())
+    if not kind or lang not in LANGS:
         raise HTTPException(415, "audio_required")
     audio = bytearray()
     async for chunk in request.stream():
@@ -91,14 +91,13 @@ async def hear(request: Request, lang: str = "bn"):
         audio.extend(chunk)
     if not audio:
         raise HTTPException(422, "invalid_input")
-    return {"text": await limited(request, "hear", 15, transcribe, bytes(audio), ending, lang)}
+    return {"text": await limited(request, "hear", 15, transcribe, bytes(audio), kind, lang)}
 
 
 class Speech(BaseModel):
     text: str = Field(min_length=1, max_length=600)
-    lang: str = Field(pattern="^(bn|en)$")
 
 
 @router.post("/speak")
 async def speak(data: Speech, request: Request):
-    return Response(await limited(request, "speak", 60, say, data.text, data.lang), media_type="audio/mpeg")
+    return Response(await limited(request, "speak", 60, say, data.text), media_type="audio/wav")

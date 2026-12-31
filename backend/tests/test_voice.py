@@ -13,13 +13,15 @@ from backend import voice
 class Fake(BaseHTTPRequestHandler):
     seen = []
     status = 200
+    words = " বেতন ৩০০ ডলার "
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"]))
-        self.seen.append((self.path, self.headers["Authorization"], body))
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.seen.append((self.path, self.headers["x-goog-api-key"], body))
         self.send_response(self.status)
         self.end_headers()
-        self.wfile.write(b"mp3" if "speech" in self.path else '{"text": " বেতন ৩০০ ডলার "}'.encode())
+        part = {"inlineData": {"data": "d2F2"}} if "tts" in self.path else {"text": self.words}
+        self.wfile.write(json.dumps({"candidates": [{"content": {"parts": [part]}}]}).encode())
 
     def log_message(self, *args):
         pass
@@ -33,24 +35,26 @@ class Voice(TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.enterContext(patch.dict(os.environ, {
-            "OPENAI_API_KEY": "test", "PK_OPENAI_URL": f"http://127.0.0.1:{server.server_port}"}))
+            "GEMINI_API_KEY": "test", "PK_GEMINI_URL": f"http://127.0.0.1:{server.server_port}/"}))
         voice.say.cache_clear()
 
     def test_audio_becomes_text(self):
-        self.assertEqual(voice.transcribe(b"sound", "webm", "bn"), "বেতন ৩০০ ডলার")
+        self.assertEqual(voice.transcribe(b"sound", "audio/webm", "bn"), "বেতন ৩০০ ডলার")
         path, key, body = Fake.seen[0]
-        self.assertEqual((path, key), ("/audio/transcriptions", "Bearer test"))
-        for part in (b"gpt-transcribe", b'name="languages[]"\r\n\r\nbn', b'filename="a.webm"', b"sound"):
-            self.assertIn(part, body)
+        self.assertEqual((path, key), ("/gemini-3.5-flash-lite:generateContent", "test"))
+        self.assertEqual(body["contents"][0]["parts"][0]["inlineData"], {"mimeType": "audio/webm", "data": "c291bmQ="})
 
-    def test_the_same_words_are_bought_once(self):
-        self.assertEqual(voice.say("এখন টাকা দেবেন না", "bn"), b"mp3")
-        voice.say("এখন টাকা দেবেন না", "bn")
+    def test_silence_is_not_written_down(self):
+        with patch.object(Fake, "words", "NONE."):
+            self.assertEqual(voice.transcribe(b"hum", "audio/webm", "bn"), "")
+
+    def test_the_same_words_are_asked_once(self):
+        self.assertEqual(voice.say("এখন টাকা দেবেন না"), b"wav")
+        voice.say("এখন টাকা দেবেন না")
         self.assertEqual(len(Fake.seen), 1)
-        self.assertEqual(json.loads(Fake.seen[0][2])["input"], "এখন টাকা দেবেন না")
 
     def test_a_refusal_shows_only_its_status(self):
         Fake.status = 401
         with self.assertRaises(HTTPException) as caught:
-            voice.say("private words", "en")
+            voice.say("private words")
         self.assertEqual((caught.exception.status_code, caught.exception.detail), (502, "voice_401"))

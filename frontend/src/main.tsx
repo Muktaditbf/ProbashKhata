@@ -718,8 +718,8 @@ function App() {
   function mayUseVoice() {
     return (agreed.current ||= window.confirm(
       t(
-        "কণ্ঠের জন্য আপনার কথা বা এই পাতার লেখা ওপেনএআই বা ব্রাউজারের সেবায় যেতে পারে। যা শুনবেন তা এআই কণ্ঠ, মানুষের নয়। চালু করবেন?",
-        "For voice, your words or this page's text may go to OpenAI or your browser's service. The voice you hear is AI, not a person. Continue?",
+        "কণ্ঠের জন্য আপনার কথা বা এই পাতার লেখা গুগলের কাছে যায়, আর গুগল তা নিজের সেবা উন্নত করতে রাখতে পারে। নাম, পাসপোর্ট বা ফোন নম্বর বলবেন না। যা শুনবেন তা এআই কণ্ঠ। চালু করবেন?",
+        "Voice sends your words or this page's text to Google, which may keep them to improve its services. Do not say names, passport or phone numbers. The voice you hear is AI. Continue?",
       ),
     ));
   }
