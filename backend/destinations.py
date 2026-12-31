@@ -128,7 +128,7 @@ def table_amount(text, code):
     """A notice can state pay in a table. The column heading names it and every row must agree."""
     lines = text.split("\n")
     for at, line in enumerate(lines):
-        if not re.search(r"মাসিক মূল বেতন|monthly basic (?:salary|wage|pay)|basic monthly (?:salary|wage|pay)", line) or re.search(r"\d", line):
+        if not re.search(r"মাসিক ম[ূু]ল বেতন|monthly basic (?:salary|wage|pay)|basic monthly (?:salary|wage|pay)", line) or re.search(r"\d", line):
             continue
         token = CURRENCY[code].pattern
         found = [m[1] or m[2] for row in lines[at + 1:at + 9]

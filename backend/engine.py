@@ -11,7 +11,7 @@ from .destinations import CURRENCY as LOCAL_CURRENCY, destination, local_amount
 from .registry import DIRECTORY, CHECKED, SOURCE
 from .permissions import PERMISSIONS, Job, cited, dated
 from .evidence import SENTENCES, TERMS, findings, compare_terms
-from .stated import stated as read_names
+from .stated import stated as read_names, subject
 from .circulars import circular
 
 # Fictional rows for the sample. Never mix them into the published permissions.
@@ -94,7 +94,7 @@ def monthly(s):
 
 
 def basis(s):
-    return bool(re.search(r"\bbasic\b|মূল বেতন", s)) and monthly(s)
+    return bool(re.search(r"\bbasic\b|ম[ূু]ল বেতন", s)) and monthly(s)
 
 
 def trade_name(name):
@@ -121,7 +121,7 @@ def comparable_pay(permission, offer):
 
 def agency_names(offer):
     names = re.findall(
-        r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
+        r"(?<!\w)(?:agency(?: name)?|(?:এজেন্সি|এজে\S{2,3}ি)(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
         offer, re.I,
     )
     return [re.split(r"\b(?:rl|আরএল)\b", item, flags=re.I)[0].strip(" ,.-(") or item for item in names]
@@ -207,6 +207,7 @@ def analyze(query):
         else None
     )
     names = read_names(query.offer)
+    noticed = None if mixed else circular(text, code, names["jobs"], local, basis(pay_line(text)), today)
     stated = pay_line(text)
     pay = usd(stated)
     different_job = bool(target and (
@@ -269,7 +270,9 @@ def analyze(query):
         mixedDestinations=mixed,
         localPay=local,
         stated=names,
-        circular=None if mixed else circular(text, code, names["jobs"], local, basis(stated), today),
+        circular=noticed,
+        # A government letter that offers nobody a job.
+        notice=None if permission or noticed or local or pay or names["employer"] or names["jobs"] else subject(query.offer),
         localContractPay=local_contract,
         fee=fee,
         terms=terms,

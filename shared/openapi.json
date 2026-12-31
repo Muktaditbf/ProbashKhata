@@ -504,7 +504,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Check"
+                "$ref": "#/components/schemas/Paper"
               }
             }
           },
@@ -1592,6 +1592,33 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Money"
+      },
+      "Paper": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1,
+            "title": "Offer"
+          },
+          "contract": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Contract",
+            "default": ""
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{64})?$",
+            "title": "Digest",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "offer"
+        ],
+        "title": "Paper"
       },
       "Password": {
         "properties": {

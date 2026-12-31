@@ -15,6 +15,19 @@ AGENCY = re.compile(r"\brl\b|overseas|recruit|manpower|travels?\b|boesl|আর�
 STATE = re.compile(r"\bboesl\b|বোয়েসেল", re.I)
 
 
+LETTER = re.compile(r"গণপ্রজাতন্ত্রী|মন্ত্রণালয়|probashi\.gov\.bd|bmet\.gov\.bd|ministry of expatriates|bureau of manpower", re.I)
+# A permission letter is about one job, even when its table could not be read.
+PERMIT = re.compile(r"নিয়োগ ?ানুমতি|নিয়োগ অনুমতি|নিয়োগের অনুমতি|recruitment permission", re.I)
+
+
+def subject(text):
+    """The title of a government letter that is not a job permission."""
+    text = normalize("NFC", text)
+    found = re.search(r"^\W*(?:বিষয়|subject) *[:ঃ] *(.{12,300}(?:\n.+)?)", text, re.I | re.M)
+    if found and re.search(normalize("NFC", LETTER.pattern), text, re.I) and not re.search(normalize("NFC", PERMIT.pattern), text, re.I):
+        return " ".join(found[1].split())
+
+
 # Messages often put several labelled facts in one line.
 NEXT = re.compile(r"[.,।]\s+(?=[A-Za-z\u0980-\u09ff]+(?: [\w\u0980-\u09ff]+){0,2} *[:：])")
 
@@ -24,6 +37,8 @@ def tidy(value):
     value = NEXT.split(value)[0]
     value = re.split(r"[|;।\t]| {3,}|_{2,}|\.{3,}", value)[0].strip(" .,:-*'\"")
     letters = sum(c.isalpha() or "\u0980" <= c <= "\u09ff" for c in value)
+    if re.search(r"\b(?:may|shall|will|must)\b", value, re.I):  # A sentence of a contract.
+        return None
     if 3 <= letters and letters >= 0.6 * len(value.replace(" ", "")) and len(value) <= 80:
         return value
 

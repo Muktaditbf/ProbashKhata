@@ -23,7 +23,7 @@ def read_file(raw):
         result = subprocess.run(
             [sys.executable, "-m", "backend.reader"], cwd=Path(__file__).resolve().parents[1],
             input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=40, env=env, check=True,
+            timeout=90, env=env, check=True,
         )
         message = json.loads(result.stdout)
         if "status" in message:
@@ -38,7 +38,7 @@ def read_file(raw):
 if __name__ == "__main__":
     if sys.platform.startswith("linux"):
         import resource
-        for kind, limit in ((resource.RLIMIT_AS, 768 * 1024**2), (resource.RLIMIT_CPU, 30)):
+        for kind, limit in ((resource.RLIMIT_AS, 768 * 1024**2), (resource.RLIMIT_CPU, 40)):
             _, hard = resource.getrlimit(kind)
             cap = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
             resource.setrlimit(kind, (cap, cap))

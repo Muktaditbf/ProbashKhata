@@ -69,10 +69,12 @@ type Live = {
   count: number | null;
   circular: Report["circular"];
   agency: { rl: string; name: string | null; at: string; status: string } | null;
+  notice?: { title: string; date: string; url: string; sameFile: boolean } | null;
 };
 type Report = {
   destination: string | null;
   mixedDestinations: boolean;
+  notice: string | null;
   localPay: LocalAmount | null;
   stated: { employer: string | null; jobs: string[]; boesl: boolean };
   circular: {
@@ -379,6 +381,7 @@ function App() {
     [checked, setChecked] = state<Report | null>(null),
     [live, setLive] = state<Live | "wait" | null>(null);
   const lookup = useRef(0);
+  const mark = useRef("");
   const [paper, setPaper] = state<File | null>(null),
     [danger, warnOf] = state(false),
     // Facts the worker already answered or did not know are not asked again.
@@ -444,6 +447,12 @@ function App() {
     v.toLocaleString(en ? "en-IN" : "bn-BD", { maximumFractionDigits: 2 });
   const tk = (v: number) => "৳" + n(v);
   const clock = (s: string | null) => (s ?? "").replace(/\d/g, (d) => n(+d));
+  const day = (iso: string) =>
+    new Date(iso + "T00:00").toLocaleDateString(en ? "en-GB" : "bn-BD", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
   const home = screen === "home";
   const title = t("প্রবাসখাতা", "ProbashKhata");
   const demo = t("নমুনা তথ্য", "Sample data");
@@ -561,7 +570,7 @@ function App() {
     setLive(x && !x.sample ? "wait" : null);
     warnOf(false);
     if (!x || x.sample) return;
-    api("live", { offer: text })
+    api("live", { offer: text, digest: mark.current })
       .catch(() => ({ state: "offline" }))
       .then((found) => {
         if (now === lookup.current) setLive(found as Live);
@@ -620,6 +629,7 @@ function App() {
     setAnchors({});
     setQuality({});
     setPaper(null);
+    mark.current = "";
     answer([]);
     setActive(null);
     setLoan("");
@@ -773,6 +783,7 @@ function App() {
       } else {
         setOffer(text);
         setPaper(file);
+        mark.current = doc.digest;
         answer([]);
       }
       error([
@@ -1131,10 +1142,7 @@ function App() {
             `The government page names the company “${x.circular.employer}”. Compare it with the paper.`,
           ),
         );
-      const last = new Date(x.circular.closes + "T00:00").toLocaleDateString(
-        en ? "en-GB" : "bn-BD",
-        { day: "numeric", month: "long", year: "numeric" },
-      );
+      const last = day(x.circular.closes);
       if (x.circular.closed)
         list.push(
           t(
@@ -1600,7 +1608,7 @@ function App() {
   /** What the paper did not say, in the order it is asked. */
   function needs(x: Report): Need[] {
     // A phone number or two words on their own are a lookup, not an offer.
-    if (x.sample || (offer.match(/[A-Za-z\u0980-\u09ff]{3,}/g) ?? []).length < 4) return [];
+    if (x.sample || x.notice || (offer.match(/[A-Za-z\u0980-\u09ff]{3,}/g) ?? []).length < 4) return [];
     const known: Record<Need, boolean> = {
       country: !!(x.destination || x.mixedDestinations || x.permission),
       employer: !!(x.stated.employer || x.reference || x.circular),
@@ -1971,7 +1979,7 @@ function App() {
     <>
       <div
         className={
-          "app " + screen + (reading ? " reading" : "") + (over ? " over" : "")
+          "app " + screen + (screen === "report" && r?.notice ? " notice" : "") + (reading ? " reading" : "") + (over ? " over" : "")
         }
         onDragOver={(e) => {
           e.preventDefault();
@@ -2107,19 +2115,26 @@ function App() {
               </section>
             )}
             {screen === "report" && r && (
-              <section className={"say " + (alarm ? "bad" : "wait")}>
+              <section className={"say " + (alarm && !(r.notice && !danger) ? "bad" : "wait")}>
                 <div className="verdict">
                   <span className="sign">
                     <CircleAlert />
                   </span>
                   <h2 className={settled ? "settled" : undefined}>
-                    {settled
+                    {r.notice
+                      ? t("এটি চাকরির অফার নয়", "This is not a job offer")
+                      : settled
                       ? t("টাকা এখনই নয়", "Don't pay just yet")
                       : t("এখন টাকা দেবেন না", "Don't pay yet")}
                   </h2>
                 </div>
                 <p className="reason" aria-live="polite">
-                  {settled ? (
+                  {r.notice ? (
+                    t(
+                      "এটি সরকারি বিজ্ঞপ্তির মতো কাগজ। এতে কোনো কোম্পানি বা বেতন লেখা নেই। কেউ এটি দেখিয়ে টাকা চাইলে দেবেন না।",
+                      "This looks like a government notice. It names no employer and no pay. If someone shows it to ask for money, do not pay.",
+                    )
+                  ) : settled ? (
                     <>
                       {has("offer", "pay_now")
                         ? t(
@@ -2195,7 +2210,22 @@ function App() {
                       t("সরকারি ওয়েবসাইটে খুঁজছি…", "Looking on the government website…")
                     ) : (
                       <>
-                        {live.state === "found"
+                        {r.notice && live.state !== "offline"
+                          ? live.notice
+                            ? live.notice.sameFile
+                              ? t(
+                                  `হুবহু এই ফাইলটি মন্ত্রণালয়ের ওয়েবসাইটে আছে। প্রকাশ ${day(live.notice.date)}।`,
+                                  `This exact file is on the ministry's website, dated ${day(live.notice.date)}.`,
+                                )
+                              : t(
+                                  `এই শিরোনামের বিজ্ঞপ্তি মন্ত্রণালয়ের ওয়েবসাইটে আছে (${day(live.notice.date)})। মূল কপির সঙ্গে মিলিয়ে নিন।`,
+                                  `A notice with this title is on the ministry's website (${day(live.notice.date)}). Compare your paper with it.`,
+                                )
+                            : t(
+                                "মন্ত্রণালয়ের ওয়েবসাইটে এই শিরোনাম পাওয়া যায়নি। এতে ভুয়া প্রমাণ হয় না।",
+                                "This title was not found on the ministry's website. That does not prove it is false.",
+                              )
+                          : live.state === "found"
                           ? t(
                               `আজ ${clock(live.at)}-এ সরকারি ওয়েবসাইটে মিলিয়ে দেখা হয়েছে।`,
                               `Checked on the government website today at ${live.at}.`,
@@ -2210,7 +2240,11 @@ function App() {
                                 "The government website is not answering. Compared with our saved copy.",
                               )}{" "}
                         <a
-                          href={(live.state === "found" && r.circular?.url) || "https://www.oep.gov.bd/job-circulars"}
+                          href={
+                            r.notice
+                              ? live.notice?.url ?? "https://probashi.gov.bd/pages/notices"
+                              : (live.state === "found" && r.circular?.url) || "https://www.oep.gov.bd/job-circulars"
+                          }
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -2220,7 +2254,7 @@ function App() {
                     )}
                   </p>
                 )}
-                <div className="row">
+                {!r.notice && <div className="row">
                   {counts.map(({ tone, hits }) => (
                     <button
                       key={tone}
@@ -2248,7 +2282,7 @@ function App() {
                       }
                     </button>
                   ))}
-                </div>
+                </div>}
                 <div className="row">
                   <button className="button primary" onClick={openAsk}>
                     {t("টাকা চাইলে কী বলব?", "What do I say?")}
@@ -2571,7 +2605,7 @@ function App() {
                     t={t}
                     n={n}
                   />
-                  {r.delta == null && (
+                  {r.delta == null && !r.notice && (
                     <div className="card">
                       <h3>{t("যা করতে পারেন", "What you can do")}</h3>
                       <ul>

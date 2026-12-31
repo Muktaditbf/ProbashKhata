@@ -26,19 +26,19 @@ run(py, "-m", "unittest", "discover", "-s", "backend/tests")
 folder = root / ".tessdata"
 folder.mkdir(exist_ok=True)
 for lang, digest in [
-    ("ben", "31163084c279aaebd376216f0c3d5c17ad4b5fee8db49dae79c20000b5de5964"),
-    ("eng", "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"),
+    ("ben", "1cd0129288d1f74f6661c35e638e487bd146a66bb732ecd9e011e48dcb0df623"),
+    ("eng", "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"),
 ]:
     target = folder / (lang + ".traineddata")
     if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
         continue
     try:
         with urllib.request.urlopen(
-            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/"
+            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/"
             + target.name,
-            timeout=25,
+            timeout=60,
         ) as res:
-            data = res.read(7000000)
+            data = res.read(20000000)
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("Checksum changed")
         target.write_bytes(data)

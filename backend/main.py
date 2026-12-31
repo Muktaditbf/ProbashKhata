@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from hashlib import sha256
 import logging
 import os
 from pathlib import Path
@@ -174,7 +175,8 @@ def review_slip(data: SlipRequest):
 def extract(raw):
     try:
         pages, quality = read_file(raw)
-        return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages), "quality": quality}
+        return {"text": "\n\n".join(pages), "pages": pages, "findings": findings(pages), "quality": quality,
+                "digest": sha256(raw).hexdigest()}
     except DocumentError as error:
         raise HTTPException(error.status, error.detail) from error
 

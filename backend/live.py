@@ -1,4 +1,4 @@
-"""Live look at two public government lists. Only the lists are fetched, so nothing from a paper leaves this server."""
+"""Live look at public government lists. Of a paper, only a few title words of a ministry notice are ever sent."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from html import unescape
@@ -10,12 +10,13 @@ import time
 import urllib.request
 
 from fastapi import APIRouter, Request
+from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
 from .accounts import throttle
 from .circulars import plain
 from .destinations import AMOUNT, COUNTRIES, LOCAL, destination, normalized
-from .engine import Check, clean, monthly
+from .engine import Check, analyze, clean, monthly
 from .registry import DHAKA, SOURCE, candidate
 from .stated import stated
 
@@ -30,13 +31,13 @@ SHARED = set("sdn bhd ltd limited pte llc wll co company enterprise trading cons
 _kept, _lock = {}, Lock()
 
 
-def fetch(url, size=4_000_000):
+def fetch(url, size=4_000_000, raw=False):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (job offer checker)"})
     with urllib.request.urlopen(request, timeout=8) as reply:
-        raw = reply.read(size + 1)
-        if not reply.geturl().startswith(url.split("?")[0]) or len(raw) > size:
+        body = reply.read(size + 1)
+        if not reply.geturl().startswith(url.split("?")[0]) or len(body) > size:
             raise ValueError("unexpected_reply")
-    return raw.decode("utf8")
+    return body if raw else body.decode("utf8")
 
 
 def kept(key, load):
@@ -175,18 +176,29 @@ def agency(paper):
     return dict(rl=f"RL{rl:04}", name=None, at=page[1], validity=None, status="unlisted")
 
 
-def look(paper):
+class Paper(Check):
+    # The fingerprint of the uploaded file, to compare with the copy on the government site.
+    digest: str = Field("", pattern="^([0-9a-f]{64})?$")
+
+
+def look(paper, mark=""):
     if os.environ.get("PK_LIVE") == "0":
-        return dict(state="off", circular=None, agency=None)
+        return dict(state="off", circular=None, agency=None, notice=None)
+    if analyze(Check(offer=paper))["notice"]:
+        found = notices.find(paper, mark)
+        return dict(state=found["state"], at=found["at"], count=None, circular=None, agency=None, notice=found["found"])
     with ThreadPoolExecutor(2) as pool:
         register = pool.submit(agency, paper)
         page = kept(LIST, listing)
         found = find(paper, page[0]) if page else None
         return dict(state="found" if found else "none" if page else "offline", at=page and page[1],
-                    count=page and len(page[0]), circular=found, agency=register.result())
+                    count=page and len(page[0]), circular=found, agency=register.result(), notice=None)
 
 
 @router.post("/api/live")
-async def live(data: Check, request: Request):
+async def live(data: Paper, request: Request):
     await run_in_threadpool(throttle, request.app.state.db, request, "live", 40)
-    return await run_in_threadpool(look, data.offer)
+    return await run_in_threadpool(look, data.offer, data.digest)
+
+
+from . import notices  # noqa: E402  It uses fetch and kept from above.

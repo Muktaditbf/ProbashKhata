@@ -22,7 +22,7 @@ class Live(TestCase):
         self.asked = []
         self.enterContext(patch.object(live, "fetch", self.fetch))
 
-    def fetch(self, url, size=0):
+    def fetch(self, url, size=0, raw=False):
         self.asked.append(url)
         if url not in self.pages:
             raise OSError("offline")

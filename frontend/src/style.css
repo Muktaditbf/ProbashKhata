@@ -230,8 +230,14 @@ article {
 .more {
   grid-area: more;
 }
-.help .desk {
+.help .desk,
+.notice .desk,
+.notice #fact {
   display: none;
+}
+.app.notice article {
+  grid-template: "say" auto "pane" auto "more" auto / minmax(0, 1fr);
+  max-width: 760px;
 }
 .help article {
   grid-template: "pane" auto "more" auto / minmax(0, 1fr);
