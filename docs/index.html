@@ -1,24 +1,252 @@
-<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>প্রবাসখাতা · Docs</title><style>body{max-width:780px;margin:4vw auto;padding:20px;color:#163c37;font:18px/1.65 system-ui,sans-serif;background:#fbfaf5}a{color:#08695a}code{overflow-wrap:anywhere}h1,h2{line-height:1.4}</style>
-<a href="/">← প্রবাসখাতা / Home</a> · <a href="#en">English</a>
-<h1>বিদেশের চাকরি যাচাই</h1>
-<p>বাংলাদেশের বিদেশগামী কর্মীদের জন্য পরীক্ষামূলক অ্যাপ। SDG 10, লক্ষ্য 10.7। অ্যাকাউন্ট ছাড়াও যাচাই করা যায়। “নমুনা দিয়ে দেখুন” চাপুন। অফারে ৩৪৫, অনুমতির সারিতে ৩০০ ডলার। খরচের হিসাবে ২৪ থেকে ৩২ মাসে পরিবর্তন দেখুন। এগুলো কাল্পনিক অঙ্ক।</p>
-<p>শুধু পরিচয়মুক্ত নমুনা দিন। শর্তের সীমিত অনুবাদ, ডলারের অঙ্ক এবং কয়েকটি সতর্কতার নিয়ম আছে। ৩১ ডিসেম্বর ২০২৬-এর কপিতে ২,৮৬২টি এজেন্সির তথ্য ও ৯টি দেশের ২১টি সরকারি অনুমতির ৫০টি চাকরির সারি রয়েছে। সরকারি লাইভ যাচাই নয়। প্রতিনিধি, প্রাপক বা ভিসা নিশ্চিত হয় না। আপলোড সার্ভারে প্রক্রিয়াকৃত হয়। সেভ করা থেকে সংরক্ষণ করলে লেখা, পে-স্লিপের তথ্য, কিস্তি, পেমেন্ট এবং খসড়া সার্ভারে থাকবে। মূল ফাইল রাখা হয় না। কেসটি মুছতে সেভ করা থেকে মুছুন। ট্যাব বন্ধ করলে অসংরক্ষিত কাজ হারাবে। ডিভাইসে কণ্ঠসেবা অনুপস্থিত থাকতে পারে।</p>
-<h2 id="en">ProbashKhata · pilot guide</h2>
-<p>SDG 10.7. First-time migrant workers can check an offer against an individual job row. Open the sample, switch salaries in Cost and inspect a draft in Records. All DEMO-01 data is fictional. Guest checks are available. Sign in under Saved to save work. Reading a document does not establish legality. No account ownership or worker placement verification.</p>
-<p>Local setup: Python 3.12, Node 22.12+, npm, Tesseract 5 with English and Bengali. Run <code>python scripts/setup.py</code>, then START.cmd on Windows or <code>.venv/bin/python -m uvicorn backend.main:app</code>. Run <code>python -m unittest discover -s backend/tests</code> in the venv. Test the shared sample and try changing 345 to 300. No credentials needed.</p>
-<p>Voice is optional and uses Google Gemini, after asking. Recordings, or the text being read aloud, go to Google, which may use them to improve its products on the free tier. The voice is AI-generated. Results are made by written rules, not by AI.</p><p>কাগজে তথ্য না পেলে আপনি চাইলে এআই (Google Gemini) দিয়ে পড়ানো যায়। প্রতিটি তথ্য আপনি নিশ্চিত করেন · When a paper leaves facts out, you can choose to have Google Gemini read it. The photo or text then goes to Google. You confirm each value. If two readings differ on the pay, the box stays empty.</p><p>সতর্কতার লক্ষণ ও ব্যবহারকারীর রিপোর্ট প্রমাণ নয় · Warning signs and user reports are not proof. Reported numbers are stored only as secret codes, one connection counts once, and you can remove your report. News is searched by company or agency name only, and a story is shown after the name was found on its page.</p><p>A limited glossary covers Bengali, English and selected Arabic phrases. Monthly USD comparisons require a matching basis. Review all extracted amounts. Enter actual principal, interest and fees to account for borrowing. No persistent uploads, live registry, complaint transmission or general AI translation. Mask identifiers before use. Browser speech may use an external service.</p>
-<p>রসিদ থেকে অঙ্ক নেওয়ার পর মূল কাগজ দেখে যাচাই করুন। ফর্ম পূরণের পরে যোগ করুন চাপলে তবেই লেনদেনটি খাতায় যুক্ত হবে। কণ্ঠে শুধু ‘পাঁচ লাখ’ বললে অঙ্কটি বাজেটে নেওয়ার আগে নিশ্চিত করতে হবে।</p>
-<p>Check low-confidence words against the original image. Report counts cover six groups of contract terms. Unrecognized wording may appear as missing. Receipt import accepts labeled BDT amounts and requires manual confirmation. Voice cost suggestions require a separate confirmation.</p>
-<h2>গন্তব্যের তথ্য · Destination guide</h2>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProbashKhata · Docs</title>
+<meta name="description" content="How ProbashKhata checks an overseas job offer against government records before a worker pays.">
+<style>
+:root{--ink:#111a33;--soft:#55607a;--line:#dbe1ee;--ground:#edf1fb;--blue:#2743c9;--wash:#e9edfc;--bad:#b4231a;--ok:#13703c}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.65 "Anek Bangla","Noto Sans Bengali",system-ui,sans-serif}
+a{color:var(--blue)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:4px}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;max-width:1160px;margin:0 auto;padding:28px 24px 80px}
+nav{position:sticky;top:20px;align-self:start;font-size:15px}
+nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--soft);text-decoration:none}
+nav a:hover{background:var(--wash);color:var(--blue)}
+nav .home{color:var(--blue);font-weight:600;margin-bottom:10px}
+main{min-width:0}
+section{padding:34px 0;border-top:1px solid var(--line)}
+section:first-of-type{border:0}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.2;margin:0 0 12px;text-wrap:balance}
+h2{font-size:28px;line-height:1.3;margin:0 0 12px}
+h3{font-size:20px;line-height:1.4;margin:28px 0 6px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin:5px 0}
+.lead{font-size:20px;max-width:60ch}
+.status{background:#fff1d6;color:#5f3a00;border-radius:12px;padding:12px 16px;max-width:72ch}
+.go{display:inline-block;background:var(--blue);color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:600;margin:4px 0 18px}
+.scroll{overflow-x:auto;margin:0 0 18px}
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;overflow:hidden;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}
+th{background:var(--wash)}
+tr:last-child td{border-bottom:0}
+code{background:var(--wash);padding:2px 6px;border-radius:6px;font-size:.88em;overflow-wrap:anywhere}
+pre{background:var(--ink);color:#edf1fb;padding:16px;border-radius:12px;overflow-x:auto;font-size:14px;line-height:1.6}
+pre code{background:none;padding:0;color:inherit;overflow-wrap:normal}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+figcaption{font-size:15px;color:var(--soft);padding:7px 2px 0}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:22px}
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.steps{list-style:none;padding:0;max-width:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;counter-reset:s}
+.steps li{background:#fff;border-radius:12px;padding:14px;margin:0;counter-increment:s;font-size:16px}
+.steps li::before{content:counter(s);display:block;color:var(--blue);font-weight:700;font-size:22px}
+.arch{display:grid;gap:10px;margin:0 0 18px}
+.tier{background:#fff;border-radius:12px;padding:14px 16px}
+.tier b{display:block;margin-bottom:8px}
+.tier span{display:inline-block;background:var(--wash);border-radius:8px;padding:5px 11px;margin:3px 4px 3px 0;font-size:15px}
+.tier .out{background:#fff1d6}
+.down{text-align:center;color:var(--soft);font-size:15px}
+summary{cursor:pointer;padding:8px 0;font-weight:600}
+details li{overflow-wrap:anywhere}
+@media(max-width:820px){.shell{display:block;padding:18px 16px 60px}nav{position:static;display:flex;flex-wrap:wrap;gap:2px;margin-bottom:18px}nav a{padding:9px 10px}nav .home{flex-basis:100%;margin:0}.shots{grid-template-columns:1fr}.phones,.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav aria-label="Contents"><a class="home" href="/">← প্রবাসখাতা / App</a><a href="#bn">বাংলায় সংক্ষেপে</a><a href="#problem">The problem</a><a href="#idea">The idea</a><a href="#try">Try it</a><a href="#signin">Demo sign-ins</a><a href="#features">Features</a><a href="#screens">Screenshots</a><a href="#process">How it works</a><a href="#arch">Architecture</a><a href="#results">Test results</a><a href="#impact">Impact</a><a href="#limits">Limitations</a><a href="#privacy">Data and privacy</a><a href="#setup">Setup</a><a href="#credits">Sources and AI use</a></nav>
+<main>
+<section>
+<h1>Check the job offer before you pay</h1>
+<p class="lead">ProbashKhata helps a Bangladeshi worker compare a broker's offer with government records and with the contract, in Bangla, before any money changes hands.</p>
+<p>SEU CS Spark 2026, Round 1. Domain B. SDG 10, target 10.7: safe and responsible migration.</p>
+<a class="go" href="/">Open the app</a>
+<p class="status"><b>Working pilot.</b> Use invented papers only. It has not been tested with real workers and has had no outside security review.</p>
+</section>
+
+<section id="bn" lang="bn">
+<h2>বাংলায় সংক্ষেপে</h2>
+<p><b>সমস্যা।</b> হোয়াটসঅ্যাপে বিদেশের চাকরির অফার আসে। দালাল আজই টাকা চায়। বেতনটা সত্যি কি না, কর্মী বুঝতে পারেন না। কারণ সরকারি তথ্য ছড়িয়ে আছে নানা ওয়েবসাইট আর স্ক্যান করা কাগজে।</p>
+<p><b>কেন এটা জরুরি।</b> বিবিএসের জরিপে বিদেশ যেতে গড় খরচ প্রায় ৪ লাখ ১৭ হাজার টাকা। টাকা একবার গেলে ফেরত পাওয়া কঠিন। ওকাপের গবেষণায় সালিশে ফেরত আসে খরচের মাত্র ১২ থেকে ১৫ শতাংশ। তাই যাচাই দরকার টাকা দেওয়ার আগে।</p>
+<p><b>আমরা কী করি।</b> কাগজের ছবি দিন বা লেখা বসান। অ্যাপ অফার, সরকারি অনুমতি আর চুক্তি পাশাপাশি মেলায়। মিললে বলে মিলেছে, না মিললে বলে অমিল, জানা না থাকলে বলে জানা নেই। তারপর দেখায়, এই বেতনে খরচ উঠতে কত মাস লাগবে।</p>
+<p><b>পুরোপুরি চালু হলে কী বদলাবে।</b> দালালের কথার পাশে সরকারি বেতনটাও কর্মী দেখবেন। সই করার আগেই বেতন কম লেখা ধরা পড়বে। এক পরিবারের রিপোর্ট পরের পরিবারকে সাবধান করবে। এর জন্য সরকারি তথ্যের পূর্ণ সংযোগ, আসল কর্মীদের নিয়ে পরীক্ষা আর নিরাপত্তা যাচাই লাগবে। এগুলো এখনো হয়নি।</p>
+<p><b>মনে রাখুন।</b> “সতর্কতা নেই” মানে “নিরাপদ” নয়। অ্যাপ কাউকে প্রতারক বলে না, আর এআই দিয়ে ফল ঠিক করে না।</p>
+</section>
+
+<section id="problem">
+<h2>The problem</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What is known</th><th scope="col">Source</th></tr></thead><tbody><tr><td>About 1.13 million Bangladeshis went abroad for work in 2025</td><td><a href="https://unb.com.bd/category/Bangladesh/bangladeshs-overseas-labour-migration-up-12pc-in-2025-rmmru/176883">UNB, citing RMMRU</a></td></tr><tr><td>Going cost about Tk 4.17 lakh on average and took about 17.6 months of income to earn back</td><td><a href="https://www.tbsnews.net/bangladesh/migration/it-takes-expats-176-months-recoup-recruitment-cost-bbs-159871">TBS</a> and <a href="https://www.dhakatribune.com/bangladesh/399203/highest-costs-lowest-returns-bangladeshi">Dhaka Tribune</a>, on the BBS survey published in 2020</td></tr><tr><td>51% of the migrants in a 2017 survey in Tangail met fraud or abuse at some stage</td><td><a href="https://en.prothomalo.com/bangladesh/51-per-cent-migrants-face-fraudulence-Study">Prothom Alo, on the RMMRU study</a></td></tr><tr><td>Workers who complain later get back about 12 to 15% of their costs</td><td><a href="https://www.dhakatribune.com/bangladesh/laws-rights/425738/study-migrant-workers-recover-12-15%25-of-costs">Dhaka Tribune, on the OKUP study</a></td></tr></tbody></table></div>
+<p>We took these figures from press reports of the studies. The Tangail survey covers one area in 2017, not the whole country today.</p>
+<p>Official lists exist, but a worker would have to know which site to open, find the right scanned letter and read it. Complaints exist too, but they begin after the money is gone.</p>
+</section>
+
+<section id="idea">
+<h2>The idea</h2>
+<p>Put the broker's words beside the government's words. For each fact, say that it matches, that it differs, or that we do not know. Then show what the difference costs.</p>
+<ul>
+<li><b>Before payment.</b> The worker still has a choice at this moment.</li>
+<li><b>"Not known" is an answer.</b> Unclear pay stays empty. There is no fraud percentage.</li>
+<li><b>The reason is visible.</b> Each amount and warning shows the words it came from.</li>
+<li><b>AI does not decide.</b> Written rules make every result. AI only helps to read a paper, and a person confirms each value.</li>
+<li><b>It follows the money.</b> In the sample, $45 less a month turns 24 months of payback into 32, on a 24-month contract.</li>
+<li><b>It reads broker language,</b> such as "beton 1700 ringgit, ajkei taka den".</li>
+</ul>
+<p>We did not find another tool that compares an offer's pay with its permission in this way. Our search was not exhaustive, so we do not claim to be the first.</p>
+</section>
+
+<section id="try">
+<h2>Try it</h2>
+<ol>
+<li>Open the app. No sign-up is needed. Tap <b>EN</b> for English.</li>
+<li>Tap <b>Overstated pay</b>. The offer says $345 and the sample permission says $300.</li>
+<li>Open <b>Cost</b> and switch between the offer and the contract.</li>
+<li>Copy a message below into <b>Check</b>, or upload a file from the <code>test-files</code> folder of the repository. Its README lists eleven files with expected answers.</li>
+</ol>
+<h3>Should warn strongly</h3>
+<pre><code>Malaysia factory visa ready ase. Beton 2500 ringgit basic.
+Kono interview lagbe na, visa 100% guaranteed.
+Ajkei 50 hazar taka bkash koren. Money receipt pore dibo.</code></pre>
+<h3>Should not warn</h3>
+<pre><code>মালয়েশিয়ায় ফ্যাক্টরির কাজ। মূল বেতন ১৭০০ রিংগিত, ওভারটাইম আছে।
+থাকার ব্যবস্থা কোম্পানির। সাক্ষাৎকার ঢাকায় হবে।</code></pre>
+<p>Both messages are invented.</p>
+</section>
+
+<section id="signin">
+<h2>Demo sign-ins</h2>
+<p>Only <b>Saved</b> needs an account. There is one kind of user and no admin panel.</p>
+<div class="scroll"><table><thead><tr><th scope="col">User</th><th scope="col">Username</th><th scope="col">Password</th></tr></thead><tbody><tr><td>Worker, two saved cases</td><td><code>demo_worker</code></td><td><code>SparkDemo-2026</code></td></tr><tr><td>Family member, one saved case</td><td><code>demo_family</code></td><td><code>SparkDemo-2026</code></td></tr></tbody></table></div>
+<p>These exist only on the public demo server and hold only invented data. They are put back every five minutes if someone changes them. One user cannot open another user's cases. The demo database starts fresh when the server restarts.</p>
+</section>
+
+<section id="features">
+<h2>Features</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Area</th><th scope="col">What works today</th><th scope="col">Main limit</th></tr></thead><tbody><tr><td>Read the paper</td><td>Photo, scan, PDF or text in Bangla, English and Bangla in English letters</td><td>Poor scans can give wrong digits, so the text is shown for review</td></tr><tr><td>Compare</td><td>Offer, permission and contract: job, pay, hours, food, housing, leave, overtime. 19 currencies</td><td>Pay is compared only in the same currency and on the same basis</td></tr><tr><td>Government look-up</td><td>OEP circulars, RAIMS register and ministry notices, read live</td><td>A dated copy is used when a site does not answer</td></tr><tr><td>Warning signs</td><td>Money today, wallet, no receipt, no interview, guaranteed visa, secrecy, passport</td><td>New wording can be missed</td></tr><tr><td>Agency and broker</td><td>Licence status, news from chosen newsrooms, user reports</td><td>Reports are unproven and are shown that way</td></tr><tr><td>Cost and loan</td><td>Months to break even and debt left at the end of the contract</td><td>Assumes steady income and exchange rate</td></tr><tr><td>Records</td><td>Receipts, payslip check, complaint draft to print</td><td>Nothing is filed automatically</td></tr><tr><td>Voice</td><td>Speak an offer or listen to the page</td><td>Needs internet. The free quota can run out</td></tr></tbody></table></div>
+</section>
+
+<section id="screens">
+<h2>Screenshots</h2>
+<p>All data shown is invented.</p>
+<div class="shots">
+<figure class=""><a href="/docs/img/compare-en.jpg"><img src="/docs/img/compare-en.jpg" alt="Offer pay of 345 dollars beside a permission of 300 dollars" width="1920" height="1200" loading="lazy"></a><figcaption>Compare: the offer says $45 more</figcaption></figure>
+<figure class=""><a href="/docs/img/warnings-bn.jpg"><img src="/docs/img/warnings-bn.jpg" alt="A red Do not pay now answer in Bangla" width="1920" height="1200" loading="lazy"></a><figcaption>Warnings on an invented broker message</figcaption></figure>
+<figure class=""><a href="/docs/img/scan-en.jpg"><img src="/docs/img/scan-en.jpg" alt="Text read from a photo in an editable box" width="1920" height="1200" loading="lazy"></a><figcaption>Reading a photo, before the worker confirms it</figcaption></figure>
+<figure class=""><a href="/docs/img/loan-en.jpg"><img src="/docs/img/loan-en.jpg" alt="A chart of cost coming down over 33 months" width="1920" height="1200" loading="lazy"></a><figcaption>Cost with a loan: 33 months to break even</figcaption></figure>
+</div>
+<div class="phones">
+<figure class=""><a href="/docs/img/phone-home-bn.jpg"><img src="/docs/img/phone-home-bn.jpg" alt="Home page on a phone" width="780" height="1688" loading="lazy"></a><figcaption>Home</figcaption></figure><figure class=""><a href="/docs/img/phone-result-bn.jpg"><img src="/docs/img/phone-result-bn.jpg" alt="Result on a phone" width="780" height="1688" loading="lazy"></a><figcaption>Result</figcaption></figure><figure class=""><a href="/docs/img/phone-cost-bn.jpg"><img src="/docs/img/phone-cost-bn.jpg" alt="Cost page on a phone" width="780" height="1688" loading="lazy"></a><figcaption>Cost</figcaption></figure><figure class=""><a href="/docs/img/phone-payslip-bn.jpg"><img src="/docs/img/phone-payslip-bn.jpg" alt="Payslip amounts on a phone" width="780" height="1688" loading="lazy"></a><figcaption>Payslip</figcaption></figure>
+</div>
+</section>
+
+<section id="process">
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Read.</b> Good PDF text is used as it is. Scans go through Tesseract on our server.</li>
+<li><b>Confirm.</b> The worker sees the text, with doubtful words marked, and can correct it.</li>
+<li><b>Match.</b> Memo, date, country, company and job must agree before a permission's pay is used.</li>
+<li><b>Answer.</b> The first line says what to do now. Details are one tap away.</li>
+</ol>
+</section>
+
+<section id="arch">
+<h2>System architecture</h2>
+<div class="arch">
+<div class="tier"><b>Browser</b><span>React 19 and TypeScript</span><span>Bangla and English</span><span>Phone first</span></div>
+<div class="down">↓ HTTPS, same origin only</div>
+<div class="tier"><b>FastAPI server</b><span>Size, origin and rate limits</span><span>Reader in a separate process</span><span>Rule engine</span><span>Live look-up, kept 30 minutes</span><span>Accounts and cases</span></div>
+<div class="down">↓</div>
+<div class="tier"><b>Our data</b><span>PostgreSQL, or SQLite on a laptop</span><span>2,862 agencies (31 Dec 2026 copy)</span><span>50 job rows from 21 permissions</span><span>23 country guides</span></div>
+<div class="tier"><b>Outside services</b><span class="out">OEP</span><span class="out">RAIMS</span><span class="out">Probashi ministry</span><span class="out">Bing News RSS and newspapers</span><span class="out">Google Gemini, only after the user agrees</span></div>
+</div>
+<h3>Security</h3>
+<ul>
+<li>Uploads are read in a separate process with a time limit and are not kept.</li>
+<li>Passwords use scrypt. Cookies are HttpOnly, SameSite=Strict, and Secure in production.</li>
+<li>The web process uses a database role that cannot change the schema.</li>
+<li>Reported numbers and reporters' addresses are stored only as keyed codes.</li>
+</ul>
+</section>
+
+<section id="results">
+<h2>Test results</h2>
+<p>All tests ran on our own computer on 31 December 2026.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Test</th><th scope="col">Result</th></tr></thead><tbody><tr><td>Backend and frontend unit tests</td><td>139 of 139, and 12 of 12</td></tr><tr><td>New offer messages, first try</td><td><b>24 of 30</b> read fully right</td></tr><tr><td>Warning signs in new wording, first try</td><td><b>17 of 20</b></td></tr><tr><td>41 invented broker messages, after fixes</td><td>Pay found in 33, wrong in 0, the rest left unknown. 22 of 22 scams warned, 13 of 22 before the fixes. No false alarm on 19 ordinary offers</td></tr><tr><td>Facts in 24 real public circulars, after fixes</td><td>78 of 78, up from 70</td></tr><tr><td>Wrong letters on eight invented bad photos</td><td>From about 20% to under 2%</td></tr><tr><td>600 page reads, 30 at a time</td><td>All succeeded, median 33 ms</td></tr></tbody></table></div>
+<p>We wrote most of these messages and fixed the rules after seeing the mistakes, so the higher numbers are optimistic. The two first-try numbers are the fairer guide. The free host is much slower than our computer.</p>
+</section>
+
+<section id="impact">
+<h2>Impact</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Today</th><th scope="col">With a full production version</th></tr></thead><tbody><tr><td>The worker trusts the broker's word</td><td>The worker sees the official pay beside it, within minutes</td></tr><tr><td>A pay cut may be found only after leaving</td><td>The pay cut is found before signing</td></tr><tr><td>Each family learns about a bad broker alone</td><td>One family's report warns the next</td></tr><tr><td>A complaint starts with no proof</td><td>Receipts, offer, contract and payslip are already in order</td></tr></tbody></table></div>
+<p><b>Arithmetic with assumed numbers, not a result:</b> if 1,000 workers avoid one wrong payment of Tk 50,000, families keep Tk 5 crore. We have not measured money or time saved.</p>
+<h3>What production needs</h3>
+<ol>
+<li>An agreement with BMET or OEP for a complete feed of permissions.</li>
+<li>A field test with at least 100 real papers and real workers.</li>
+<li>Independent security and legal reviews.</li>
+<li>A paid AI plan that does not train on users' papers.</li>
+<li>A named operator who answers objections and updates the rules.</li>
+</ol>
+<h3>Who would run it</h3>
+<p>It should stay free for workers, reached through training centres, district employment offices and migrant groups, with public or donor funding. Agencies could pay to have permissions easy to check, but never to change a result. No partner has agreed to anything yet.</p>
+</section>
+
+<section id="limits">
+<h2>Limitations</h2>
+<ul>
+<li><b>"No warning" does not mean "safe".</b> The app cannot prove that a job, a visa or a person is real.</li>
+<li>It holds 50 job rows from 9 countries. Many true offers will show "not known".</li>
+<li>An offer is compared with a permission's pay only in US dollars on the same basis.</li>
+<li>Government sites can refuse or time out, more so from abroad. The app then says that it uses its dated copy.</li>
+<li>BMET and BOESL pages are not read live, because their security certificates have errors.</li>
+<li>User reports can be false. Each connection counts once and reports fade after two years.</li>
+<li>It has not been tested on a wide range of real phones or with a screen reader.</li>
+</ul>
+<p><b>Simulated:</b> the DEMO-01 job, agency and permission, the home page samples, the default cost figures, the demo accounts' cases, and test files 01 to 09 and 11. The government lists, the news search and the 50 job rows are real.</p>
+</section>
+
+<section id="privacy">
+<h2>Data and privacy</h2>
+<p>কণ্ঠ আর এআই দিয়ে পড়ানো ঐচ্ছিক। আগে অনুমতি চাওয়া হয়। তখন রেকর্ড, ছবি বা লেখা গুগলের কাছে যায়।</p>
+<p>Voice and AI reading are optional and use Google Gemini. The app asks first. Recordings, photos or text then go to Google, which may use them to improve its products on the free tier. The read-aloud voice is AI-generated.</p>
+<h3>গন্তব্যের তথ্য · Destination guide</h3>
 <p>প্রথম পাতায় ২৩টি দেশের তথ্য দেখুন। সৌদি আরব, কাতার, মালয়েশিয়া, সিঙ্গাপুর ও সংযুক্ত আরব আমিরাতের অফারে মুদ্রা ও বেতন নিশ্চিত করুন। প্রযোজ্য নিয়ম দেখে বেতনের ধরন বাছুন। টাকায় বিনিময় হার নিজে দিন। দেশের মোট কর্মসংস্থান বা রেমিট্যান্স দিয়ে আপনার চাকরি যাচাই করা যায় না।</p>
 <p>Choose one of 23 destinations on the home page. For Saudi Arabia, Qatar, Malaysia, Singapore and the UAE, check the linked local guidance. Confirm the pay basis before using a threshold. Use your own monthly income and BDT exchange rate. The two rate scenarios hold expenses fixed. Historical survey figures and national totals never establish a job match.</p>
-<h2>ব্যক্তিগত তথ্য · Privacy</h2>
+<h3>ব্যক্তিগত তথ্য · Privacy</h3>
 <p>নিজের পরিচয়, ফোন বা পাসপোর্ট না দিয়ে নমুনা ব্যবহার করুন। অ্যাকাউন্টে ১০০টি কেস রাখা যায়। সেভ করার পর পরিবর্তন করলে আবার আপডেট করুন। পাসওয়ার্ড ভুলে গেলে ফেরত পাওয়ার ব্যবস্থা নেই। অ্যাকাউন্ট মুছলে সার্ভারের সক্রিয় ডেটাবেস থেকে সব কেস মুছে যাবে। মাইক্রোফোন ব্যবহার করলে ব্রাউজারের কণ্ঠসেবা শব্দ পেতে পারে।</p>
 <p>Use anonymised examples only. Uploads are processed on the server. Saving keeps the text, payment details, payslip entries, budget, loan schedule, and draft in the database. This includes evidence omitted from a printed complaint. Only language preference and a sign-in cookie are kept in browser storage by the app. The cookie lasts up to 12 hours. Sign out on shared devices. Clearing current work leaves saved cases intact.</p>
 <p>Use Saved to update or delete a saved record. Deleting an account removes its cases and sessions from the active database. Backup copies may remain under the operator's retention policy. There is no password recovery. A complaint is printed locally and is never filed automatically.</p>
-<h2>উৎস ও অবদান · Sources and credits</h2>
+
+</section>
+
+<section id="setup">
+<h2>Setup</h2>
+<p>You need Python 3.12, Node.js 22.12 or newer, and Tesseract 5 for scans. No key is needed.</p>
+<pre><code>python3 scripts/setup.py
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000</code></pre>
+<p>On Windows run <code>SETUP.cmd</code> once, then <code>START.cmd</code>. To repeat the tests:</p>
+<pre><code>.venv/bin/python -m unittest discover -s backend/tests
+npm --prefix frontend test</code></pre>
+<p>The repository's README covers Docker, settings and deployment.</p>
+</section>
+
+<section id="credits">
+<h2>Sources and AI use</h2>
 <p><a href="https://raims.oep.gov.bd/agencies">RAIMS</a> · <a href="https://www.oep.gov.bd/agencies">OEP</a>. Job rows were typed by hand from 21 <a href="https://probashi.gov.bd/pages/miscellaneous-infos">Ministry recruitment permissions</a> and read against the rendered pages. The 31 December 2026 RAIMS snapshot covers 2,862 directory entries. Recheck the current listing directly with the authority. No affiliation.</p>
 <p>প্রতিবার যাচাইয়ের সময় সরকারি ওয়েবসাইটের বিজ্ঞপ্তি ও এজেন্সির তালিকা সরাসরি দেখা হয় · Each check reads the public <a href="https://www.oep.gov.bd/job-circulars">OEP circular list</a> and the RAIMS register live (kept for 30 minutes). Only the lists are downloaded. The paper is compared on our server and is not sent to those sites.</p><p>সরকারি বিজ্ঞপ্তি হলে তার শিরোনামের কয়েকটি শব্দ <a href="https://probashi.gov.bd/pages/notices">মন্ত্রণালয়ের ওয়েবসাইটে</a> খোঁজা হয় · For a ministry notice, a few words of its title are searched on the ministry's website, and the uploaded file is compared with the copy there.</p>
 <p>বোয়েসেলের একটি বিজ্ঞপ্তি আলাদা রাখা আছে · One BOESL notice is held separately: <a href="https://employee.oep.gov.bd/uploads/job-circulars/circular_6aed4a419a99e0.09020213.pdf">49.02.0000.000.000.99.0009.26/3155</a>.</p>
 <details><summary>২১টি অনুমতিপত্র · 21 permissions</summary><ol><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/4703de43-f13a-4735-a46e-89821b546759.pdf">49.00.0000.000.000.11.0086.26.211</a> · 2026-12-30 · RL2632 Blue Skay Overseas · Vietnam · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/9f9ccf2e-8e16-4efa-9a5b-14ce9d8bfc41.pdf">49.00.0000.000.048.31.0016.26.348</a> · 2026-12-29 · RL2062 SUNDARBAN OVERSEAS · Vietnam · 4 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/79982ea1-7c05-49f5-84ff-04cf9b463457.pdf">49.00.0000.000.044.18.0322.26.453</a> · 2026-12-28 · RL1413 M/S EHSAN OVEREAS EMPLOYMENT SERVICES · Vietnam · 2 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/24ea7989-8db8-4392-b51c-452707dc11b9.pdf">49.00.0000.000.048.18.0027.26.346</a> · 2026-12-28 · RL0096 R.S. LINKERS LTD · Serbia · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/8214d511-921a-4a44-852d-67eed4c3b75f.pdf">49.00.0000.000.047.00.0043.26.116</a> · 2026-12-28 · RL1671 M S Overseas · Vietnam · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/e2a8a41b-1acd-4303-b733-ed3fcab113bd.pdf">49.00.0000.000.047.00.0060.26.114</a> · 2026-12-27 · RL2818 MIHIR OVERSEAS · Serbia · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/e16abdbb-0cf2-4e64-b8fa-b54ed68c157b.pdf">49.00.0000.000.000.11.0084.26.202</a> · 2026-12-24 · RL1818 M/S BS Associate Ltd · Russia · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/be478012-a88a-4926-991d-93976b7f52e9.pdf">49.00.0000.000.000.11.0024.26.201</a> · 2026-12-24 · RL2902 AL RAWSHA INTERNATIONAL · Serbia · 2 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/2477a41f-8766-4914-894b-3b97bf8b77b1.pdf">49.00.0000.000.048.31.0016.26.344</a> · 2026-12-23 · RL2062 SUNDARBAN OVERSEAS · Serbia · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/04547611-edee-435d-904d-6e1dd9b3aece.pdf">49.00.0000.000.000.11.0102.26.196</a> · 2026-12-23 · RL1311 AL ZUHOOR INTERNATIONAL · Libya · 3 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/dd9dfa65-62ca-494b-972d-39de909b6cf7.pdf">49.00.0000.000.048.18.0025.26.336</a> · 2026-12-22 · RL2171 Shanin Recruiting Agency · Moldova · 2 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/3f9ba923-3ac9-4abf-ab4c-840c2f033273.pdf">49.00.0000.000.044.18.0320.26.445</a> · 2026-12-22 · RL0980 M/S EAST WEST HUMAN RESOURCE CENTER LTD · Libya · 5 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/1779d162-4c2a-4eaa-b232-81ed728cb436.pdf">49.00.0000.000.000.11.0041.26.184</a> · 2026-12-17 · RL2266 M/S. DM Dhaka Manpower · Vietnam · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/997c8ce4-2362-474e-b75c-2aedddad29b7.pdf">49.00.0000.000.047.00.0032.26.96</a> · 2026-12-09 · RL2205 M ABDULLAH INTERNATIONAL · Laos · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/518db8c5-0a23-4c81-addb-8a8feac4095d.pdf">49.00.0000.000.044.18.0328.25.410</a> · 2026-12-08 · RL2150 KHULNA OVERSEAS · Laos · 2 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/924f5117-577e-4276-b186-da8ef45fa1b5.pdf">49.00.0000.000.048.31.0016.26.301</a> · 2026-12-06 · RL2062 SUNDARBAN OVERSEAS · Vietnam · 3 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/11/55902d67-c153-4546-8c1d-e7ee4b1f085c.pdf">49.00.0000.000.048.18.0012.26.297</a> · 2026-12-03 · RL1153 TAA HAA RECRUITMENT SERVICES · Iraq · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/10/767c1690-7afa-43f4-8bed-05b309ff6f44.pdf">49.00.0000.000.000.11.0045.26.140</a> · 2026-11-29 · RL1726 A Jharna Trade International · Serbia · 7 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/10/b470d090-3fc3-4116-9f4b-fe7b54ca1d98.pdf">49.00.0000.000.000.11.0046.26.103</a> · 2026-11-15 · RL0474 AL-SAMIT INTERNATIONAL LTD. · Belarus · 1 job</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/1/960f3c0e-0f0a-44be-8793-6029e8279dbd.pdf">49.00.0000.047.11.056.24-24</a> · 2026-02-03 · RL1108 Mridha International Corporation · Libya · 9 jobs</li><li><a href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-probashi/2026/0/579705ab-338e-46be-8a0b-43715145c54b.pdf">49.00.0000.043.11.045.23(অংশ-২)-13</a> · 2026-01-20 · RL0081 Ahmed &amp; Company Pte Ltd · South Korea · 1 job</li></ol><p>Letters that name workers or show passport numbers are left out, links included. That excludes the Japan letters we opened. No Gulf or Malaysian letter with a pay table was found among the recent listings we read.</p></details>
-<p>The team supplied the idea, audience, scope and test scenarios. ChatGPT/Codex assisted with research, design, artwork, implementation of this baseline, instructions and checks. The Claude UI branch supplied source correction, accessible speech controls and evidence selection. Codex integrated the application, accounts, storage, document analysis and loan schedule. Claude Code added the wider permission data and matching, the simple loan form, connection pooling and backups, and redesigned the interface from the version the team chose. React, React DOM, TypeScript, Vite, Lucide, Fontsource (Anek Bangla), FastAPI, Uvicorn, Pydantic, pypdf, pypdfium2, Pillow, Tesseract and tessdata_fast, browser speech and print APIs. QA uses Python unittest, Playwright, Chromium, Prettier and Ruff. See repository locks for versions.</p></html>
+<h3>What the team did</h3>
+<p>Chose the problem and the users, set the scope and what the app may never claim, supplied test papers and scenarios, chose between design versions, tested the app and directed every change.</p>
+<h3>What AI tools did</h3>
+<p>Much of the code was written by AI tools under the team's direction. ChatGPT / OpenAI Codex helped with research, planning, the first interface, artwork, the API, accounts, the database, payslips, the loan schedule and tests. Claude Code wrote the wider permission data and matching, live look-up, warnings, news, voice, AI reading, the current design, accuracy tests, deployment and this page. Inside the app, Google Gemini handles speech, reads what a scan missed and sorts news stories. It never makes the result.</p>
+<h3>Libraries</h3>
+<p>React, TypeScript, Vite, Lucide, Anek Bangla (SIL OFL 1.1), FastAPI, Uvicorn, Pydantic, psycopg, Pillow, pypdf, pypdfium2, Tesseract 5 and tessdata_best. Checks use unittest, Playwright, Prettier and Ruff. Exact versions are in the repository's lock files.</p>
+</section>
+</main>
+</div>
+</body>
+</html>

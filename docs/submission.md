@@ -4,7 +4,7 @@ Source: SEU CS Spark ’26 Preliminary Round Booklet pp. 3–10 and Rulebook `5.
 
 - [ ] Domain B only, SDG 10 target 10.7. Name intended users, example problem, actual working scope, measured vs estimated impact and limitations.
 - [ ] Registered members only. Original work in the round after 30 Dec 18:00. Preserve all commits. Document and explain contributions by member, model, dependency, asset and dataset in README and /docs. No personal records or secrets.
-- [ ] Check public HTTPS, no paid setup, all endpoints available in incognito. Demo roles currently none. If roles are added, provide working demo-only credentials in /docs and the form. Keep privileged production credentials private.
+- [ ] Check public HTTPS, no paid setup, all endpoints available in incognito. One user role, no admin panel. The demo sign-ins are in README and /docs. Put them in the form too. Keep privileged production credentials private.
 - [ ] Test the synthetic records and errors. Confirm the final SHA with git rev-parse HEAD and git ls-remote origin refs/heads/main. Confirm dependency locks, documentation and submitted live build agree.
 - [ ] Leader makes private GitHub repo public before submitting. Keep GitHub, working app and video public through official results. Do not publish automatically.
 - [ ] Public YouTube or Drive video, three minutes including titles and credits. Bengali or English narration/captions. Clearly label mock records and simulated features in video and docs. Show the live build.

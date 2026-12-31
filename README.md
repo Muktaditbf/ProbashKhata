@@ -1,48 +1,322 @@
+<div align="center">
+
 # প্রবাসখাতা · ProbashKhata
 
-বাংলাদেশের বিদেশগামী কর্মীর চাকরির শর্ত মিলিয়ে দেখা, পাঠানোর আগে টাকা যাচাই এবং খরচের হিসাব। SEU CS Spark ’26 • Domain B • SDG 10.7.
+**Check an overseas job offer against government records before you pay.**
 
-## উইন্ডোজে প্রথমবার চালানো
+টাকা দেওয়ার আগে বিদেশের চাকরির কাগজটা মিলিয়ে দেখুন।
 
-১. পুরো ZIP একবার Extract All করো। ভেতরের `HACKATHON` ফোল্ডারেই কাজ করবে। গিট ইতিহাস আগে থেকেই আছে। নতুন করে `git init` করার দরকার নেই। `git log --oneline` দিয়ে যাচাই করো। Git for Windows, Python 3.12 এবং Node.js 22.12+ (npm সহ) PATH-এ লাগবে। ছবি বা স্ক্যানের জন্য [Tesseract 5](https://tesseract-ocr.github.io/tessdoc/Installation.html) ইনস্টল করো। সেটি না থাকলেও লেখা ও লেখাসহ পিডিএফ চলবে।
+SEU CS Spark 2026, Round 1 · Domain B · SDG 10, target 10.7 (safe and responsible migration)
 
-২. ফোল্ডারের `SETUP.cmd` চালাও। স্থানীয় `.venv` ও `frontend/node_modules`-এ নির্ভরতা বসবে। ইন্টারনেট লাগবে। ভবিষ্যতে শুধু `START.cmd`। ব্রাউজারে [অ্যাপ](http://127.0.0.1:8000) ও [ডকস](http://127.0.0.1:8000/docs) খোলো। সার্ভার বন্ধ করতে Ctrl+C। লাইভ ডেপ্লয়মেন্ট আলাদা।
+[Try it in 2 minutes](#try-it-in-2-minutes) · [Features](#features) · [How it works](#how-it-works) · [Architecture](#system-architecture) · [Test results](#what-we-measured) · [Limitations](#limitations-we-know-about) · [AI disclosure](#third-party-work-and-ai-disclosure)
 
-৩. ‘নমুনা দিয়ে দেখুন’ থেকে USD 345 বনাম USD 300 মিলাও। খরচের স্ক্রিনে অফার ও চুক্তি বেছে দেখো। `shared/offer.png` দিয়ে আসল ওসিআর পরীক্ষা করো। ছবি পড়ার পর লেখা নিশ্চিত করবে। নিজের পাসপোর্ট বা ফোন নম্বর দিও না।
+</div>
 
-Linux/macOS with the same tools (Python 3.12 recommended):
+![A pay mismatch found in the sample offer](docs/img/compare-en.jpg)
+
+*The fictional sample: the broker promises $345, the sample permission says $300.*
+
+**Status: working pilot.** It is ready to try with invented papers. It has not been tested with real workers, and it has not had an outside security review.
+
+## The problem
+
+A worker in Bangladesh gets a job offer on WhatsApp. The broker wants money today. The worker cannot tell whether the salary is real, because the proof is spread over several government websites and scanned PDFs.
+
+| What is known | Source |
+|---|---|
+| About 1.13 million Bangladeshis went abroad for work in 2025 | [UNB, citing RMMRU](https://unb.com.bd/category/Bangladesh/bangladeshs-overseas-labour-migration-up-12pc-in-2025-rmmru/176883) |
+| The average cost of going was about Tk 4.17 lakh. It took about 17.6 months of income to earn it back | [TBS](https://www.tbsnews.net/bangladesh/migration/it-takes-expats-176-months-recoup-recruitment-cost-bbs-159871) and [Dhaka Tribune](https://www.dhakatribune.com/bangladesh/399203/highest-costs-lowest-returns-bangladeshi), on the BBS survey published in 2020 |
+| 51% of the migrants in a 2017 survey in Tangail met fraud or abuse at some stage | [Prothom Alo, on the RMMRU study](https://en.prothomalo.com/bangladesh/51-per-cent-migrants-face-fraudulence-Study) |
+| Workers who complain later get back about 12 to 15% of their costs | [Dhaka Tribune, on the OKUP study](https://www.dhakatribune.com/bangladesh/laws-rights/425738/study-migrant-workers-recover-12-15%25-of-costs) |
+
+These figures come from press reports of the studies. The Tangail survey covers one area and is from 2017, so it does not describe the whole country today.
+
+**The gap.** Help mostly comes after the money is gone. ProbashKhata works at the one moment when the worker still has a choice: before paying.
+
+## The idea
+
+Show the paper. The app puts the broker's words beside the government's words and says one of three things for each fact: it matches, it does not match, or we do not know.
+
+It then answers the next question in the worker's mind: "If I go on the contract's pay, how long until I earn my money back?"
+
+**Who it is for:** first-time migrant workers, their families, and the training centres and migrant groups that help them.
+
+## Features
+
+| Area | What works today |
+|---|---|
+| **Read the paper** | Photo, scan, PDF or pasted text in Bangla, English, or Bangla written in English letters. Shadows are evened out before reading |
+| **Compare** | Offer against permission, and offer against contract: job, pay, hours, food, housing, leave and overtime. Pay in 19 currencies, compared only in the same currency |
+| **Government look-up** | Public OEP job circulars, the RAIMS agency register and ministry notices are read live. A dated copy is used, and named as such, when a site does not answer |
+| **Warning signs** | Money today, mobile wallet, no receipt, no interview, guaranteed visa, secrecy and passport demands, each with the exact words from the paper |
+| **Agency and broker** | Licence status, news from a fixed list of newsrooms, and reports from other users, always marked as unproven |
+| **Cost and loan** | Months to break even on the offered pay and on the contract pay, and what is still owed when the contract ends |
+| **Records** | Payments and missing receipts, payslip against contract, and a complaint draft to print |
+| **Voice** | Speak an offer, or have the page read aloud, in Bangla |
+| **Saved cases** | Optional account. Checking an offer needs no account |
+
+### What makes it different
+
+1. **It works before payment.** Complaint systems begin after the loss.
+2. **It says "not known".** Unclear pay stays empty. There is no fraud percentage and nobody is called a fraud.
+3. **The worker can see why.** Every amount and warning shows the words it came from.
+4. **AI does not decide.** Written rules make every result. AI only helps to read a paper, and a person confirms each value.
+5. **It follows the money to the end.** A $45 pay gap is shown as 24 months turning into 32, on a 24-month contract (sample figures).
+6. **It understands how brokers write,** for example "beton 1700 ringgit, ajkei taka den".
+
+We looked at the official sites and at existing apps, and did not find one that compares an offer's pay with its permission in this way. Our search was not exhaustive, so we do not claim to be the first.
+
+## Screenshots
+
+All data shown is invented.
+
+| Warnings in Bangla | Cost and loan |
+|---|---|
+| ![Strong warning on an invented broker message](docs/img/warnings-bn.jpg) | ![33 months to break even on the contract pay](docs/img/loan-en.jpg) |
+| **Reading a photo** | **Home** |
+| ![Text read from a photo, ready for review](docs/img/scan-en.jpg) | ![Home page in Bangla](docs/img/home-bn.jpg) |
+
+| Phone: home | Phone: result | Phone: cost | Phone: payslip |
+|---|---|---|---|
+| ![](docs/img/phone-home-bn.jpg) | ![](docs/img/phone-result-bn.jpg) | ![](docs/img/phone-cost-bn.jpg) | ![](docs/img/phone-payslip-bn.jpg) |
+
+## Try it in 2 minutes
+
+1. Open the app. No sign-up is needed. Tap **EN** for English.
+2. Tap **Overstated pay**. You see "Don't pay yet", with $345 against $300.
+3. Open **Cost**. The payback time grows from 24 to 32 months.
+4. Upload `test-files/11-saudi-offer-phone-photo.jpg`, check the text, then tap **Check offer**.
+5. Paste `test-files/05-broker-message-banglish-scam.txt` to see the warnings, and `06` to see that an ordinary offer raises none.
+
+All eleven files and their expected answers are in [`test-files/`](test-files/README.md).
+
+### Demo sign-ins
+
+Only saved cases need an account. There is one kind of user and **no admin panel**.
+
+| User | Username | Password |
+|---|---|---|
+| Worker, two saved cases | `demo_worker` | `SparkDemo-2026` |
+| Family member, one saved case | `demo_family` | `SparkDemo-2026` |
+
+These two exist only on the public demo server, hold only invented data, and are restored every five minutes if someone changes them. One user cannot open another user's cases.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Photo, PDF, text or voice] --> B[Read the words]
+    B --> C{Worker checks<br/>the text}
+    C --> D[Rules pick out country,<br/>job, pay, licence, demands]
+    D --> E[Compare with<br/>government records]
+    D --> F[Compare with<br/>the contract]
+    D --> G[Look for<br/>warning signs]
+    E & F & G --> H[Matches, differs<br/>or not known]
+    H --> I[Payback time,<br/>what to say, what to keep]
+```
+
+1. **Read.** A PDF with good text is read directly. A scan or photo goes through Tesseract on our own server.
+2. **Confirm.** The worker sees the text and can correct it. Doubtful words are marked.
+3. **Match.** Memo number, date, country, company and job must agree before a permission's pay is used.
+4. **Answer.** The first line says what to do now. The details are one tap away.
+
+## System architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        UI[React app<br/>Bangla and English]
+    end
+    subgraph Server[FastAPI server]
+        API[HTTP layer<br/>size, origin and rate limits]
+        READ[Reader<br/>separate process, time limit]
+        ENG[Rule engine<br/>pay, terms, warnings, budget]
+        LIVE[Live look-up<br/>kept 30 minutes]
+        ACC[Accounts and cases]
+        AI[Optional AI helper<br/>reading and voice]
+    end
+    DB[(PostgreSQL<br/>SQLite on a laptop)]
+    REF[/Dated copy: 2,862 agencies,<br/>50 job rows, 23 countries/]
+    GOV[OEP, RAIMS,<br/>Probashi ministry]
+    NEWS[Bing News RSS<br/>and newspapers]
+    GEM[Google Gemini]
+    UI <--> API
+    API --> READ --> ENG
+    API --> ENG
+    API --> ACC --> DB
+    API --> LIVE --> GOV
+    API --> NEWS
+    API --> AI -.after the user agrees.-> GEM
+    ENG --> REF
+```
+
+| Layer | Technology | Why |
+|---|---|---|
+| Interface | React 19, TypeScript, Vite | One small bundle for cheap phones |
+| Server | Python 3.12, FastAPI, Pydantic | Every input has a checked shape and size |
+| Reading | Tesseract 5 with `tessdata_best`, pypdf, pypdfium2, Pillow | Free, and the paper stays on our server |
+| Data | PostgreSQL 17, or SQLite on a laptop | The same SQL runs on both |
+| AI, optional | Google Gemini | Speech, and reading what the scan missed |
+| Running it | Docker, Docker Compose, Render | One command for the full system |
+
+### Code map
+
+```
+backend/        API, rules, reader, live look-up, accounts, tests/, migrations/
+frontend/src/   React interface
+frontend/tests/ unit and browser checks
+test-files/     sample papers with expected answers
+shared/         API contract (openapi.json) and the sample record
+docs/           the /docs page, deployment and data notes
+scripts/        setup, backup, smoke test, container rehearsal
+```
+
+## Security and privacy
+
+- Uploaded files are read in a separate process with a time limit and are not kept. Text is saved only when the user presses Save.
+- Passwords are stored as scrypt hashes. Session cookies are HttpOnly, SameSite=Strict, and Secure in production.
+- Strict content policy, same-origin writes, size limits, and rate limits on sign-in, upload and AI use.
+- The web process uses a database role that cannot change the schema.
+- Reported phone numbers and the reporter's address are stored only as keyed codes.
+- No key or password is in this repository, except the two demo sign-ins above, which are published on purpose.
+
+## What we measured
+
+All tests ran on our own computer on 31 December 2026.
+
+| Test | Result |
+|---|---|
+| Backend tests | 139 of 139 pass |
+| Frontend unit tests | 12 of 12 pass |
+| Offer messages we had **not** used while writing the rules | Country and pay right in **24 of 30** at first try |
+| Warning signs in unseen wording | **17 of 20** at first try |
+| 41 invented broker messages, after fixes | Country 41 of 41. Pay found in 33, wrong in 0, left unknown in the rest. 22 of 22 scams warned. No false alarm on 19 ordinary offers |
+| The same 22 scams before we fixed the rules | 13 of 22 |
+| Facts checked in 24 real public circulars, after fixes | 78 of 78, up from 70 |
+| Wrong letters on eight invented bad photos | From about 20% down to under 2% |
+| 600 page reads, 30 at a time | All succeeded, median 33 ms |
+
+**Read these with care.** We wrote most of the test messages and fixed the rules after seeing the mistakes, so the higher numbers are optimistic. The first-try numbers, 24 of 30 and 17 of 20, are the fairer guide to new papers. Reading speed on a free host is much slower than on our computer.
+
+## Impact
+
+### What it could change
+
+| Today | With a full production version |
+|---|---|
+| The worker trusts the broker's word | The worker sees the official pay next to it, within minutes |
+| The pay cut may be found only after leaving | The pay cut is found before signing |
+| Each family learns about a bad broker alone | Reports from one family warn the next |
+| A complaint starts with no proof | Receipts, offer, contract and payslip are already in order |
+
+### Size of the problem in money
+
+This is **arithmetic with assumed numbers, not a result**:
+
+- If 1,000 workers avoid one wrong payment of Tk 50,000, families keep Tk 5 crore.
+- On the sample job, $45 less a month at Tk 120 is Tk 1,29,600 less over 24 months.
+
+We have not measured money saved, time saved by workers, or how many offers in the market are false.
+
+### What production needs
+
+1. An agreement with BMET or OEP for a complete, structured feed of permissions. Today we hold 50 typed rows and the public lists.
+2. A field test with at least 100 real papers and real workers, to measure errors.
+3. An independent security review and a legal review of user reports.
+4. A paid AI plan that does not train on users' papers.
+5. A named operator who answers objections and keeps the rules up to date.
+
+### Who would run it and pay for it
+
+It should stay free for workers. The plan is to reach them through training centres, district employment offices and migrant groups, with funding from a public or donor programme. Honest agencies could later pay to have their permissions easy to check, but could never pay to change a result. No partner has agreed to anything yet.
+
+## Limitations we know about
+
+- **"No warning" does not mean "safe".** The app cannot prove that a job, a visa or a person is real.
+- We hold only 50 typed job rows from 21 permissions in 9 countries. Many true offers will show "not known".
+- An offer is compared with a permission's pay only when both state US dollars on the same basis.
+- Poor scans can still give wrong digits. That is why the worker checks the text.
+- The rules know common wording. New wording can be missed.
+- Government sites sometimes refuse or time out, more so from abroad. The app then says that it is using its dated copy.
+- We could not use BMET or BOESL pages live, because of errors in their security certificates.
+- User reports are not verified. A person can make false ones, so each connection counts once and reports fade after two years.
+- Voice and AI reading need internet and a free Google quota, which can run out.
+- It has not been tested on a wide range of real phones or with a screen reader.
+- There is no password recovery and no automatic complaint filing.
+
+**What is simulated:** the DEMO-01 job, company, agency and permission, the three home page samples, the default cost figures, all demo account cases, and test files 01 to 09 and 11. The government lists, the news search and the 50 job rows are real.
+
+**On the free demo server** the database starts fresh whenever the server restarts, so accounts made there will disappear. The first visit after a quiet period can take about a minute.
+
+## Run it yourself
+
+You need Python 3.12, Node.js 22.12 or newer, and Tesseract 5 for scans.
 
 ```sh
+git clone https://github.com/Muktaditbf/HACKATHON.git
+cd HACKATHON
 python3 scripts/setup.py
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-## Accounts and saved cases
+Open http://127.0.0.1:8000 and http://127.0.0.1:8000/docs. No key is needed.
 
-Run the React build and FastAPI server together from this worktree. The default local data file is `~/.probashkhata/data.sqlite3`. To use a different location, set `PK_SQLITE` before startup. Use synthetic records only. For PostgreSQL, container instructions and release checks see [deployment](docs/production.md).
+**Windows:** run `SETUP.cmd` once, then `START.cmd`.
 
-Under **Saved**, register a disposable username, save the sample with a name, reload and reopen it. Open Cost, then Loan repayments, and enter 240000 borrowed, 10550 a month and 24 instalments. With the contract income the example takes 33 months. Use Records to preview a labeled payslip and review the comparison before printing. Saving is manual. Delete the test account after use.
+**The public demo in one container:**
 
-The current API contract is [shared/openapi.json](shared/openapi.json).
+```sh
+docker build -f backend/Dockerfile --target demo -t probashkhata-demo .
+docker run --rm -p 7860:7860 -e PK_ORIGIN=https://demo.example probashkhata-demo
+```
 
-## Scope, data and attribution
+In production mode the server answers only to the address in `PK_ORIGIN`, so put it behind HTTPS at that address. `render.yaml` holds the settings for Render. For lasting data use Docker Compose with its own PostgreSQL. See [the deployment guide](docs/production.md).
 
-**Working pilot.** Optional accounts and persisted case snapshots. Text extraction, narrow clause explanations, a reference row check and a salary scenario run locally. The 2026-12-31 [RAIMS snapshot](https://raims.oep.gov.bd/agencies) includes 2,862 agency entries. 50 job rows come from 21 Ministry permissions across 9 countries, all linked in /docs. See [feature coverage](features.md). The sample, rate, budget and all DEMO-01 records are fictional. Reference sources and dates are in memory.md and /docs. Public government lists and news are read live. There is no login or data exchange with a government or bank. Pay is compared only where a letter states monthly USD pay on the same basis as the offer. A real source amount is shown as a reference without granting personal job clearance. Scope and gaps for all 15 goals are in features.md. Refresh clears unsaved work. Voice depends on device, permissions and language support.
+| Setting | Needed? | Use |
+|---|---|---|
+| `GEMINI_API_KEY` | No | Turns on AI reading and the natural voice |
+| `PK_ORIGIN` | In production | The public HTTPS address |
+| `PK_DATABASE_URL` | In production | PostgreSQL address for the limited role |
+| `PK_REPORT_KEY` | For user reports | A private random value of 32 characters or more |
 
-**Contributions.** The team supplied the objective, examples, constraints and feature priorities. ChatGPT/Codex helped research, draft the plan and prompts, and wrote this baseline's frontend, original vector artwork, API, documentation and tests. The Claude UI branch added evidence selection, voice improvements and amount corrections. Codex integrated accounts, the database, payslips and loan schedules. Claude Code typed and checked the wider permission data, generalised the matching, added the simple loan form, database connection pooling, the backup script and the deployment rehearsal, and redesigned the interface after the team reviewed clickable versions, ending in the current tabbed glass layout. No old code repository imported.
+### Tests
 
-**Voice.** With `GEMINI_API_KEY` set on the server, dictation (`gemini-3.5-flash-lite`) and read-aloud (`gemini-3.8-flash-lite-tts`) go through Google Gemini. The app asks first. On the free tier Google may use what is sent to improve its products, so use synthetic data only. Without the key the browser's own speech is used. Matching and calculations never use a generative model.
+```sh
+.venv/bin/python -m unittest discover -s backend/tests
+npm --prefix frontend test
+```
 
-**AI reading.** When the paper leaves out the country, company, job, pay or licence, the worker can choose to have Google Gemini read it (`gemini-3.5-flash` with `gemini-3.1-flash-lite` as a second reading, and fallbacks). The screen says first that the photo or text goes to Google. A photo is redrawn in the browser, which drops its hidden location data. Phone, passport and identity numbers are removed from text. A value is dropped unless the quoted words support it. The worker confirms every value, and unless both readings agree the pay box stays empty. Confirmed facts then go through the same written rules.
+Browser checks need Playwright and a running server: `python frontend/tests/ui_check.py`, `python frontend/tests/accounts.py` and `python scripts/smoke.py`.
 
-**Reading scans.** Pages are read from the picture when a PDF has no text, or when its hidden text is unreadable, as with office scanners and old Bangla fonts. Shadows are evened out first. On eight invented photos the wrong letters fell from about 20% to under 2%. Digits in poor scans can still be wrong, so the text is always shown for review.
+## Third-party work and AI disclosure
 
-**Government notices.** A ministry letter that offers no job is not treated as an offer. A few neighbouring words of its title are searched on probashi.gov.bd. The app says whether the uploaded file is identical to the ministry's copy, or only the title is the same.
+**What the team did.** Chose the problem and the users, set the scope and the rules on what the app may never claim, supplied test papers and scenarios, reviewed and chose between design versions, tested the app and directed every change.
 
-**Warning signs and reports.** Written rules find signs such as cash today, no receipt or a guaranteed visa. Users can report a broker's mobile number or an agency licence. Numbers and visitors are stored only as keyed codes. Each connection counts once, three give the strong warning, and reports fade after two years. They are shown as unproven user reports. The app shows signs of fraud and never calls anyone a fraud.
+**What AI tools did.** Much of the code in this repository was written by AI tools under the team's direction.
 
-**News.** The company or agency name alone is searched on Bing News. A story appears only after its page, from a fixed list of newsrooms, was opened and the name was found in it. Gemini may sort stories into case, licence action, cleared or other. It cannot add one.
+| Tool | Contribution |
+|---|---|
+| ChatGPT / OpenAI Codex | Research, planning, first version of the interface, artwork and API, accounts, database, payslips, loan schedule, tests |
+| Claude Code (Anthropic) | Wider permission data, matching rules, live look-up, warnings, news, voice, AI reading, current design, accuracy tests, deployment, this README |
+| Google Gemini, inside the app | Speech, reading what a scan missed, sorting news stories. Never the result |
 
-**Dependencies.** Python, FastAPI, Uvicorn and Pydantic for HTTP and validation. Pillow, pypdf and pypdfium2 for uploads, Tesseract 5 and [tessdata_best](https://github.com/tesseract-ocr/tessdata_best) for OCR. React, React DOM, TypeScript and Vite for the UI. Lucide icons and Fontsource Anek Bangla (SIL OFL 1.1). Browser speech and print APIs. Versions in backend/requirements.lock and frontend/package-lock.json. QA uses unittest, Playwright, Chromium, Prettier and Ruff. Source links in memory.md. No external paid model API.
+**Libraries.** FastAPI, Uvicorn, Pydantic, Pillow, pypdf, pypdfium2, psycopg, React, TypeScript, Vite, Lucide icons and Anek Bangla (SIL OFL 1.1). Tesseract 5 with [tessdata_best](https://github.com/tesseract-ocr/tessdata_best). Checks use Playwright, Prettier and Ruff. Exact versions are in `backend/requirements.lock`, `backend/requirements-postgres.txt` and `frontend/package-lock.json`.
 
-Before any public service use, review parser isolation, rate-limit uploads, enforce body limits at the proxy and review deployment privacy. Never log raw uploads. No remote publication or competition submission is included in this package.
+**Services and data.** [OEP](https://www.oep.gov.bd/job-circulars), [RAIMS](https://raims.oep.gov.bd/agencies), [the expatriates' welfare ministry](https://probashi.gov.bd/pages/miscellaneous-infos), Bing News RSS and the newspapers' own pages. Each permission is linked on the `/docs` page. We have no affiliation with any of them.
+
+No code from an older project was used. The full history is in `git log`.
+
+## Where to find each judging point
+
+| Criterion | See |
+|---|---|
+| Idea and innovation | [What makes it different](#what-makes-it-different) |
+| Problem and solution | [The problem](#the-problem), [The idea](#the-idea) |
+| Feasibility | [What production needs](#what-production-needs), [Who would run it](#who-would-run-it-and-pay-for-it) |
+| Real-world impact | [Impact](#impact) |
+| Function and reliability | [What we measured](#what-we-measured), [`test-files/`](test-files/README.md) |
+| Code and architecture | [System architecture](#system-architecture) |
+| Security | [Security and privacy](#security-and-privacy) |
+| Disclosures | [AI disclosure](#third-party-work-and-ai-disclosure), [Limitations](#limitations-we-know-about) |
+
+More detail: [feature by feature limits](features.md), [data notes](docs/destinations.md), [API contract](shared/openapi.json).
