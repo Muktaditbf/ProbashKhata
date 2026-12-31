@@ -30,7 +30,7 @@ def provision():
         conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         conn.execute("GRANT USAGE ON SCHEMA public TO pk_runtime")
         conn.execute("GRANT SELECT ON migrations, destination_profiles, destination_sources, destination_observations TO pk_runtime")
-        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, cases, auth_limits TO pk_runtime")
+        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, cases, auth_limits, reports, report_links TO pk_runtime")
 
 
 if __name__ == "__main__":

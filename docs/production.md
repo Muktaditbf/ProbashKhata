@@ -15,7 +15,7 @@ Visit http://127.0.0.1:8000/ and /docs. Test accounts are optional. Use a tempor
 
 ## Staging with PostgreSQL
 
-Voice is optional. Set GEMINI_API_KEY in the server's private environment to turn it on, never in the repository or the frontend. Each address may send 15 recordings and 60 read-aloud pieces in five minutes. When Gemini refuses, read-aloud falls back to the device voice.
+Voice and AI reading are optional. Set GEMINI_API_KEY in the server's private environment to turn it on, never in the repository or the frontend. Each address may send 15 recordings and 60 read-aloud pieces in five minutes. When Gemini refuses, read-aloud falls back to the device voice.
 
 Set PK_ORIGIN to the public HTTPS origin, without a trailing slash, and set independent PK_DB_PASSWORD and PK_APP_PASSWORD values via a secrets manager. Use different 32–128 character alphanumeric secrets. Keep all three variables available across restarts. The compose configuration creates a dedicated volume. Never point the test environment at real records.
 
@@ -27,9 +27,11 @@ docker compose -f backend/compose.yaml ps
 
 The app binds to loopback on the host. Terminate TLS at a reverse proxy and forward the exact public Host. Accept only the configured host. Redirect HTTP to HTTPS. The service allows 12 document submissions and 20 authentication attempts per client IP per five minutes. Set request limits for JSON (512 KiB) and uploads (12 MiB), preserve Content-Length on JSON requests and limit concurrent uploads. Set PK_PROXY_IPS to the address the app sees for your proxy, never `*` on a directly reachable port. PK_DB_POOL sets the connections per app process, 8 by default. Verify client IP handling before enabling signups or many visitors may share the same auth rate limit. GET /healthz checks database connectivity. Run it with the configured Host.
 
-For managed PostgreSQL install backend/requirements-postgres.txt, enable PK_ENV=production, supply PK_ORIGIN and set PK_DATABASE_URL to a PostgreSQL URL with certificate validation. No production fallback to SQLite. Use a dedicated database. Run the migration job with a separate owner connection. Compose runs backend.provision once before starting the app. The job applies numbered migrations, provisions pk_runtime and grants only schema usage, read access to migrations and the three destination tables, and read/write access to the four operational tables. The server checks its role and schema version before starting. Never supply the database owner URL to the web process. With hosted PostgreSQL, arrange equivalent grants with the database operator. Rehearse upgrades on a restored snapshot first.
+For managed PostgreSQL install backend/requirements-postgres.txt, enable PK_ENV=production, supply PK_ORIGIN and set PK_DATABASE_URL to a PostgreSQL URL with certificate validation. No production fallback to SQLite. Use a dedicated database. Run the migration job with a separate owner connection. Compose runs backend.provision once before starting the app. The job applies numbered migrations, provisions pk_runtime and grants only schema usage, read access to migrations and the three destination tables, and read/write access to the six operational tables. The server checks its role and schema version before starting. Never supply the database owner URL to the web process. With hosted PostgreSQL, arrange equivalent grants with the database operator. Rehearse upgrades on a restored snapshot first.
 
-The app fetches https://www.oep.gov.bd and https://raims.oep.gov.bd over HTTPS during checks, so allow outbound access. Test from the host, because those sites may refuse foreign addresses. Set PK_LIVE=0 to turn the live look off.
+The app fetches https://www.oep.gov.bd and https://raims.oep.gov.bd over HTTPS during checks, so allow outbound access. Test from the host, because those sites may refuse foreign addresses. Set PK_LIVE=0 to turn the live look off. The same switch controls the news search, which needs outbound access to www.bing.com and the newsrooms listed in backend/news.py.
+
+User reports need PK_REPORT_KEY, a private random value of at least 32 characters. Without it reports stay off in production. Keep the same value across restarts and back it up apart from the database, because a new key makes the old reports unreadable. One client IP counts as one reporter, so PK_PROXY_IPS must be right or every visitor counts as one. To remove all reports about a number after a valid objection, delete the rows for its code from reports and report_links.
 
 ## Verification environments
 

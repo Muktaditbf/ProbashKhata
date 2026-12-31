@@ -42,16 +42,18 @@ def fetch(url, size=4_000_000):
 def kept(key, load):
     """Share one fetch between visitors for half an hour. A failure is remembered for a minute."""
     with _lock:
-        until, value = _kept.get(key, (0, None))
-        if time.monotonic() >= until:
+        if len(_kept) > 300:
+            _kept.clear()
+        # Each page has its own lock, so one slow site never holds up the others.
+        slot = _kept.setdefault(key, dict(lock=Lock(), until=0, value=None))
+    with slot["lock"]:
+        if time.monotonic() >= slot["until"]:
             try:
-                value = load(), datetime.now(DHAKA).strftime("%H:%M")
+                slot["value"] = load(), datetime.now(DHAKA).strftime("%H:%M")
             except (OSError, HTTPException, ValueError, TypeError, LookupError):  # Down, or redesigned.
-                value = None
-            if len(_kept) > 200:
-                _kept.clear()
-            _kept[key] = time.monotonic() + (KEEP if value else WAIT), value
-        return value
+                slot["value"] = None
+            slot["until"] = time.monotonic() + (KEEP if slot["value"] else WAIT)
+        return slot["value"]
 
 
 def words(html):
@@ -161,16 +163,16 @@ def find(paper, rows):
 
 
 def agency(paper):
-    ids = set(re.findall(r"(?<!\w)(?:rl|আরএল)[\s:-]*(\d+)\b", clean(paper)))
+    ids = {int(x) for x in re.findall(r"(?<!\w)(?:rl|আরএল)[\s:-]*(\d{1,6})\b", clean(paper))}
     if len(ids) != 1 or not (page := kept(SOURCE, lambda: candidate(fetch(SOURCE, 16_000_000)))):
         return None
-    rl = int(ids.pop())
+    rl = ids.pop()
     for number, name, status, validity in page[0]["records"]:
         if int(number[2:]) == rl:
             ended = validity < datetime.now(DHAKA).date().isoformat()
             return dict(rl=number, name=name, at=page[1], validity=validity,
-                        status="expired" if ended else status.lower().replace(" ", "_"))
-    return dict(rl=f"RL{rl}", name=None, at=page[1], validity=None, status="unlisted")
+                        status="expired" if ended and status == "Active" else status.lower().replace(" ", "_"))
+    return dict(rl=f"RL{rl:04}", name=None, at=page[1], validity=None, status="unlisted")
 
 
 def look(paper):

@@ -90,7 +90,7 @@ class Database:
             installed = {row[0] for row in execute("SELECT name FROM migrations")}
             if installed != {p.name for p in MIGRATIONS.glob("*.sql")}:
                 raise RuntimeError("Database and application versions differ")
-            for table in ("accounts", "sessions", "cases", "auth_limits"):
+            for table in ("accounts", "sessions", "cases", "auth_limits", "reports", "report_links"):
                 execute("SELECT 1 FROM " + table + " LIMIT 1")
             ensure_snapshot(execute)
 

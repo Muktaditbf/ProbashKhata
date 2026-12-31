@@ -246,6 +246,75 @@ def u6_server_voice(p):
     assert "শুনুন" in p.locator(".listen").inner_text()
 
 
+def u7_missing(p):
+    """AI fills what the scan missed, doubtful pay stays empty, and the answers reach the rules."""
+    p.route("**/api/voice", lambda r: r.fulfill(json={"on": True}))
+    fact = lambda value, quote, other=None: {"value": value, "quote": quote, "other": other, "agreed": not other}
+    p.route("**/api/assist/text", lambda r: r.fulfill(json={"found": {
+        "country": fact("Malaysia", "মালয়শিয়ায়"), "employer": fact("Red River", "রেড রিভার"),
+        "pay": fact("1700", "১৭০০", "1500"), "currency": fact("MYR", "রিঙ্গিত")}}))
+    p.goto(URL)
+    p.locator("#offer-text").fill("ভাই ভালো একটা প্যাকিং এর কাজ আছে, কোম্পানি ভালো, থাকা ফ্রি, তাড়াতাড়ি জানান")
+    p.locator(".box .primary").click()
+    p.get_by_role("button", name="এআই দিয়ে খুঁজুন").click()
+    card = p.locator(".missing")
+    card.get_by_text("কোন দেশে").wait_for()
+    assert card.locator("select").input_value() == "Malaysia"
+    card.locator(".primary").click()
+    assert card.locator("input").input_value() == "Red River"
+    card.locator(".primary").click()
+    card.locator("input").fill("Packing")
+    card.locator(".primary").click()
+    assert card.locator("input").input_value() == "" and card.locator("select").input_value() == "MYR"
+    fits(p)
+    card.locator(".primary").click()
+    card.locator("[role=alert]").wait_for()
+    card.locator("input").fill("২,৭০০")
+    card.locator(".primary").click()
+    card.get_by_text("লাইসেন্স নম্বর").wait_for()
+    card.get_by_role("button", name="জানি না").click()
+    p.locator(".board").get_by_text("MYR ২,৭০০").wait_for()
+    assert "Packing" in p.locator(".board").inner_text() and p.locator(".missing").count() == 0
+
+
+def u7_watch(p):
+    """Signs are shown with their words, a report can be sent and taken back."""
+    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. আজই ৫০,০০০ টাকা বিকাশ করুন। রসিদ পরে দেব।")
+    box = p.locator(".watch")
+    box.get_by_text("প্রতারণার জোরালো লক্ষণ").wait_for()
+    p.locator(".say.bad").wait_for()
+    box.locator("input[type=tel]").fill("123")
+    box.get_by_role("button", name="খোঁজ নিন").click()
+    box.locator("[role=alert]").wait_for()
+    box.locator("input[type=tel]").fill("01700-000000")
+    box.get_by_role("button", name="খোঁজ নিন").click()
+    box.get_by_role("button", name="রিপোর্ট করুন").click()
+    assert box.locator("fieldset .primary").is_disabled()
+    box.get_by_text("টাকা নিয়ে কাজ দেয়নি").click()
+    fits(p)
+    box.locator("fieldset .primary").click()
+    box.get_by_text("১ জন 01700000000").wait_for()
+    language(p, True)
+    box.get_by_text("1 person reported 01700000000").wait_for()
+    fits(p)
+    box.get_by_role("button", name="Remove my report").click()
+    box.get_by_text("Your report was removed").wait_for()
+    assert box.get_by_text("person reported").count() == 0
+
+
+def u7_news(p):
+    """News names its source, and a paper without signs is not called safe."""
+    p.route("**/api/news", lambda r: r.fulfill(json={"state": "done", "results": [{
+        "name": "Blue Mill", "agency": False, "state": "done", "stories": [
+            {"url": "https://bdnews24.com/x", "title": "Workers fly out", "source": "bdnews24", "date": "2026-11-24", "quote": "joined Blue Mill", "label": "neutral"},
+            {"url": "https://www.tbsnews.net/y", "title": "Case filed", "source": "TBS", "date": "2026-10-04", "quote": "sued Blue Mill", "label": "accused"}]}]}))
+    submit(p, "Malaysia. Employer: Blue Mill. Position: Packing. Monthly basic salary MYR 1700")
+    box = p.locator(".watch")
+    box.get_by_text("Case filed").wait_for()
+    assert "Case filed" in box.locator(".line").first.inner_text() and "নিরাপদ ধরে নেবেন না" in box.inner_text()
+    fits(p)
+
+
 def u2_late_reply(p):
     """Clearing the case during a slow check must not bring the old case back."""
     p.on("dialog", lambda d: d.accept())

@@ -24,14 +24,14 @@ def ready():
     return bool(os.environ.get("GEMINI_API_KEY"))
 
 
-def ask(model, parts, config):
+def ask(model, parts, config, timeout=25):
     base = os.environ.get("PK_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/models/")
     body = json.dumps({"contents": [{"parts": parts}], "generationConfig": config}).encode()
     request = urllib.request.Request(f"{base}{model}:generateContent", body, {
         "x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json",
     })
     try:
-        with urllib.request.urlopen(request, timeout=25) as reply:
+        with urllib.request.urlopen(request, timeout=timeout) as reply:
             candidate = json.load(reply)["candidates"][0]
         return candidate.get("content", {}).get("parts", [])
     except (urllib.error.URLError, TimeoutError) as error:

@@ -15,8 +15,13 @@ AGENCY = re.compile(r"\brl\b|overseas|recruit|manpower|travels?\b|boesl|আর�
 STATE = re.compile(r"\bboesl\b|বোয়েসেল", re.I)
 
 
+# Messages often put several labelled facts in one line.
+NEXT = re.compile(r"[.,।]\s+(?=[A-Za-z\u0980-\u09ff]+(?: [\w\u0980-\u09ff]+){0,2} *[:：])")
+
+
 def tidy(value):
     """A blank form or scan noise is not a name."""
+    value = NEXT.split(value)[0]
     value = re.split(r"[|;।\t]| {3,}|_{2,}|\.{3,}", value)[0].strip(" .,:-*'\"")
     letters = sum(c.isalpha() or "\u0980" <= c <= "\u09ff" for c in value)
     if 3 <= letters and letters >= 0.6 * len(value.replace(" ", "")) and len(value) <= 80:
@@ -25,7 +30,10 @@ def tidy(value):
 
 def labelled(pattern, lines):
     for line in lines:
-        if (match := pattern.search(line)) and (value := tidy(next(x for x in match.groups() if x))):
+        match = pattern.search(line)
+        value = match and next(x for x in match.groups() if x)
+        # A job title is short, so its sentence ends at the first full stop.
+        if value and (value := tidy(re.split(r"\.\s", value)[0] if pattern is JOB else value)):
             yield value
 
 

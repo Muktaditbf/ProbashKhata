@@ -31,7 +31,7 @@ WARNINGS = {
     "receipt": r"রসিদ পরে|রশিদ পরে|receipt later",
 }
 PRESSURE = (
-    r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|pay|send)"
+    r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|বিকাশ কর|নগদ কর|জমা কর|pay|send)"
     r"|(?:pay|send).{0,45}?today"
 )
 
@@ -119,6 +119,14 @@ def comparable_pay(permission, offer):
     return permission["basis"] == "monthly" and monthly(offer) and not basis(offer)
 
 
+def agency_names(offer):
+    names = re.findall(
+        r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
+        offer, re.I,
+    )
+    return [re.split(r"\b(?:rl|আরএল)\b", item, flags=re.I)[0].strip(" ,.-(") or item for item in names]
+
+
 def agency_status(rl, offer, today):
     if rl == "RLDEMO":
         if not contains(clean(offer), "demo-01"):
@@ -132,11 +140,7 @@ def agency_status(rl, offer, today):
             return "expired"
     else:
         return "unknown"
-    names = re.findall(
-        r"(?<!\w)(?:agency(?: name)?|এজেন্সি(?:র নাম)?)[ \t]*[:：][ \t]*([^\n|;•]*)",
-        offer, re.I,
-    )
-    names = [re.split(r"\b(?:rl|আরএল)\b", item, flags=re.I)[0].strip(" ,.-(") or item for item in names]
+    names = agency_names(offer)
     latin = [item for item in names if re.search("[a-z]", item, re.I)]
     if any(trade_name(item) != trade_name(name) for item in latin):
         return "conflict"
@@ -177,6 +181,8 @@ def analyze(query):
         return salary(value)
 
     ids = set(re.findall(r"(?<!\w)(?:rl|আরএল)[\s:-]*(demo|\d+)\b", text))
+    # The register writes RL0549 where people write RL 549.
+    ids = {x if x == "demo" else x.lstrip("0").zfill(4) for x in ids}
     rl = "RL" + ids.pop().upper() if len(ids) == 1 else ""
     demo = rl == "RLDEMO"
     today = datetime.now(timezone(timedelta(hours=6))).date()

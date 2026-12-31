@@ -142,6 +142,9 @@ def table_amount(text, code):
 def local_amount(raw, code):
     """Only show a single labelled amount. Never infer a pay period or convert it."""
     text = normalized(raw)
+    # The reader checked this line against the paper, so it wins over a misread scan.
+    if confirmed := re.findall(r"^confirmed pay: *(.+)$", text, re.M):
+        text = confirmed[-1]
     currencies = [k for k, pattern in CURRENCY.items() for _ in pattern.finditer(text)]
     if set(currencies) != {code} or re.search(r"\busd\b|(?<!s)\$", text):
         return None

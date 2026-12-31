@@ -23,13 +23,16 @@ It compares the paper in the worker's hand with the pay and the fee limit writte
 ## Capabilities and Constraints
 - 50 job rows from 21 permissions in 9 countries and a dated copy of 2,862 agency entries. No Gulf or Malaysian permission is included. One BOESL notice for Malaysia is held separately and was compared with the PDF on the state portal.
 - Every check also reads the public circular list on oep.gov.bd and the RAIMS agency register live, and keeps them for 30 minutes. Only those lists are downloaded. The worker's paper is compared on our own server and is never sent to those sites. If a site is down the saved copy is used and the screen says so.
-- Four outcomes only: matched, mismatch, missing, unverified. The app never says safe or fraud and gives no score.
+- Four outcomes for each compared fact: matched, mismatch, missing, unverified. The app never says safe and gives no score.
+- Warning signs have three levels: none found, some, strong. They come from the paper's own words, the licence status and user reports, and each sign is listed. The app speaks of signs of fraud and never calls a person or agency a fraud.
+- User reports are claims. Only counts and chosen reasons are shown, marked as unproven. Phone numbers and visitors are stored as keyed codes, one connection counts once, and a reporter can take a report back.
+- News is searched by company or agency name only. A story is shown after the name was found on its page.
 - Listed agency, confirmed representative and authority to collect money are three separate facts. The last two are never confirmed by the app.
-- Results come from text recognition and written rules, never from a generative model. There is no live government connection.
+- Results come from written rules, never from a generative model. AI may read a paper when the worker asks, and the worker confirms each value before the rules use it.
 - Optional voice uses Google Gemini to write down speech and read text aloud. It does not judge an offer.
 - An account is optional. Saving is manual. The app never files a complaint or moves money.
 - Quotes, licence numbers and proper names are never translated.
-- React and Vite frontend, FastAPI backend. The only external runtime service is the optional voice.
+- React and Vite frontend, FastAPI backend. External runtime services: optional Google Gemini for voice and reading, public government pages and Bing News.
 
 ## Brand Commitments
 The name ProbashKhata / প্রবাসখাতা and every existing feature stay. The look is set in docs/design.md.

@@ -46,6 +46,17 @@ class Live(TestCase):
         self.assertEqual(self.look(firm="Red River Sdn Bhd")["state"], "none")
         self.assertEqual(live.look("Brunei. Blue Mill Sdn Bhd. Machine Operator BND 600")["state"], "none")
 
+    def test_cancelled_is_not_called_expired(self):
+        rows = {"records": [["RL0549", "Demo Travels", "Cancelled", "2020-01-01"], ["RL0550", "Other", "Active", "2020-01-01"]]}
+        self.pages[live.SOURCE] = "x"
+        with patch.object(live, "candidate", return_value=rows):
+            self.assertEqual([live.agency(x)["status"] for x in ("RL 549", "RL-0549, আরএল ৫৪৯", "RL 550", "RL 7")],
+                             ["cancelled", "cancelled", "expired", "unlisted"])
+
+    def test_slow_page_does_not_hold_up_another(self):
+        inner = live.kept("a", lambda: live.kept("b", lambda: "ok"))
+        self.assertEqual(inner[0][0], "ok")
+
     def test_site_down_or_changed(self):
         self.pages.clear()
         self.assertEqual(self.look()["state"], "offline")

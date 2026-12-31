@@ -48,6 +48,7 @@ import {
 import Cases, { type Snapshot, type RecordKey } from "./Cases";
 import Payslip from "./Payslip";
 import EvenLoan from "./EvenLoan";
+import { Missing, Watch, type Need } from "./Guard";
 import { financing } from "./schedule.js";
 import {
   Compare,
@@ -378,6 +379,10 @@ function App() {
     [checked, setChecked] = state<Report | null>(null),
     [live, setLive] = state<Live | "wait" | null>(null);
   const lookup = useRef(0);
+  const [paper, setPaper] = state<File | null>(null),
+    [danger, warnOf] = state(false),
+    // Facts the worker already answered or did not know are not asked again.
+    [answered, answer] = state<Need[]>([]);
   const seenLive = live && live !== "wait" ? live : null;
   // A notice we compared by its number stays first. The live list fills in the rest.
   const r = checked && {
@@ -554,6 +559,7 @@ function App() {
     const now = ++lookup.current;
     setChecked(x);
     setLive(x && !x.sample ? "wait" : null);
+    warnOf(false);
     if (!x || x.sample) return;
     api("live", { offer: text })
       .catch(() => ({ state: "offline" }))
@@ -613,6 +619,8 @@ function App() {
     bump((g) => g + 1);
     setAnchors({});
     setQuality({});
+    setPaper(null);
+    answer([]);
     setActive(null);
     setLoan("");
     setBorrowed("");
@@ -672,6 +680,17 @@ function App() {
     } finally {
       setBusy(false);
     }
+  }
+  /** Facts typed or confirmed by the worker join the offer, so the same rules read them. */
+  function addFacts(lines: string[], asked: Need[]) {
+    answer((old) => [...old, ...asked]);
+    if (!lines.length) return;
+    const text = offer.trimEnd() + "\n" + lines.join("\n");
+    if (text.length > 16000)
+      return error(["লেখাটা অনেক বড়। আগে একটু ছোট করুন।", "The text is too long. Shorten it first."]);
+    clearDerived();
+    setOffer(text);
+    check(text, contract);
   }
   function openAsk() {
     error(null);
@@ -751,7 +770,11 @@ function App() {
       if (second) {
         setContract(text);
         edit(true);
-      } else setOffer(text);
+      } else {
+        setOffer(text);
+        setPaper(file);
+        answer([]);
+      }
       error([
         "নথি থেকে পাওয়া লেখা মিলিয়ে নিন।",
         "Review the extracted text.",
@@ -1574,6 +1597,19 @@ function App() {
       ? rows
       : [...rows, line("over", judge("overtime"), extra("offer"), blank, extra("contract"))];
   }
+  /** What the paper did not say, in the order it is asked. */
+  function needs(x: Report): Need[] {
+    // A phone number or two words on their own are a lookup, not an offer.
+    if (x.sample || (offer.match(/[A-Za-z\u0980-\u09ff]{3,}/g) ?? []).length < 4) return [];
+    const known: Record<Need, boolean> = {
+      country: !!(x.destination || x.mixedDestinations || x.permission),
+      employer: !!(x.stated.employer || x.reference || x.circular),
+      job: !!(x.stated.jobs.length || x.reference || x.circular),
+      pay: !!(offerPay || x.localPay || x.circular?.paperPay || x.circular?.samePay != null),
+      licence: !x.missingRL || x.stated.boesl,
+    };
+    return (Object.keys(known) as Need[]).filter((k) => !known[k] && !answered.includes(k));
+  }
   const face = r && contract ? side : "g",
     rows = facts(face),
     row = rows.find((x) => x.key === picked) ?? rows[1];
@@ -1583,10 +1619,11 @@ function App() {
       r.agencyStatus,
     );
   const settled =
-    !!r && r.status === "matched" && r.license && !(r.gap && r.gap < 0);
+    !!r && r.status === "matched" && r.license && !(r.gap && r.gap < 0) && !danger;
   const alarm =
     !settled &&
     (agencyBad ||
+      danger ||
       [...facts("g"), ...(contract ? facts("c") : [])].some(
         (x) => x.tone === "bad",
       ));
@@ -2097,6 +2134,8 @@ function App() {
                     </>
                   ) : (
                     <>
+                      {danger &&
+                        t("প্রতারণার জোরালো লক্ষণ আছে। ", "There are strong signs of fraud. ")}
                       {r.circular
                         ? r.circular.samePay === false || r.circular.sameJobs === false
                           ? t(
@@ -2512,6 +2551,26 @@ function App() {
                     </button>
                   </section>
                 )}
+                  {needs(r).length > 0 && live !== "wait" && (
+                    <Missing
+                      key={run + needs(r).join()}
+                      needs={needs(r)}
+                      paper={paper}
+                      offer={offer}
+                      destination={r.destination}
+                      save={addFacts}
+                      t={t}
+                      n={n}
+                    />
+                  )}
+                  <Watch
+                    key={"watch" + run}
+                    offer={offer}
+                    sample={r.sample}
+                    heard={(level) => warnOf(level === "strong")}
+                    t={t}
+                    n={n}
+                  />
                   {r.delta == null && (
                     <div className="card">
                       <h3>{t("যা করতে পারেন", "What you can do")}</h3>

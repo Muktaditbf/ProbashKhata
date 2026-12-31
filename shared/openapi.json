@@ -532,6 +532,202 @@
         }
       }
     },
+    "/api/watch": {
+      "post": {
+        "summary": "Watch",
+        "operationId": "watch_api_watch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watch/report": {
+      "post": {
+        "summary": "Report",
+        "operationId": "report_api_watch_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watch/undo": {
+      "post": {
+        "summary": "Undo",
+        "operationId": "undo_api_watch_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/news": {
+      "post": {
+        "summary": "News",
+        "operationId": "news_api_news_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Check"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assist/text": {
+      "post": {
+        "summary": "Text",
+        "operationId": "text_api_assist_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Text"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assist": {
+      "post": {
+        "summary": "Paper",
+        "operationId": "paper_api_assist_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "summary": "Health",
@@ -1329,6 +1525,25 @@
         ],
         "title": "Instalment"
       },
+      "Lookup": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Offer",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Phone",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Lookup"
+      },
       "Money": {
         "properties": {
           "cost": {
@@ -1429,6 +1644,46 @@
         ],
         "title": "Payment"
       },
+      "Report": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "maxLength": 16000,
+            "title": "Offer",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Phone",
+            "default": ""
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash_now",
+                "no_receipt",
+                "no_job",
+                "pay_changed",
+                "passport",
+                "threat",
+                "no_refund"
+              ]
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Reasons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reasons"
+        ],
+        "title": "Report"
+      },
       "Slip": {
         "properties": {
           "base": {
@@ -1499,6 +1754,21 @@
           "text"
         ],
         "title": "Speech"
+      },
+      "Text": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 20,
+            "title": "Offer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "offer"
+        ],
+        "title": "Text"
       },
       "ValidationError": {
         "properties": {

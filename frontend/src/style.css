@@ -1856,3 +1856,83 @@ summary {
     overflow-wrap: anywhere;
   }
 }
+
+/* Missing facts and warning signs */
+.watch h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.watch h3 svg {
+  flex: none;
+}
+.watch.strong {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.watch.strong h3 {
+  color: #97190f;
+}
+.watch.some h3 {
+  color: #6b4100;
+}
+.watch .line a {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.watch summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--blue);
+  font-weight: 600;
+  cursor: pointer;
+}
+.watch fieldset {
+  padding: 0;
+  border: 0;
+}
+.watch legend {
+  padding: 0;
+  font-weight: 700;
+}
+.watch fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.watch fieldset input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.watch fieldset .row {
+  margin-top: 12px;
+}
+.pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pair > .field:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pair > .button {
+  flex: none;
+  min-height: 50px;
+}
+.missing h3:focus {
+  outline: 0;
+}
+.shot {
+  display: block;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  object-fit: contain;
+  background: var(--ground);
+}

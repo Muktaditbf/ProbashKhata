@@ -231,3 +231,21 @@ class API(IsolatedAsyncioTestCase):
             self.assertEqual(status, 201)
             response = (await call("GET", "/api/cases/"+saved["id"], cookie=cookie))[1]
             self.assertEqual(response["data"]["currency"], currency)
+
+    async def test_reports_and_reading_limits(self):
+        with patch.dict(os.environ, PK_LIVE="0", GEMINI_API_KEY=""):
+            body = {"offer": "RL 1503 01700-000000", "reasons": ["no_job"]}
+            status, found, _ = await call("POST", "/api/watch/report", body)
+            self.assertEqual((status, [x["people"] for x in found["seen"]], found["level"]), (200, [1, 1], "some"))
+            self.assertEqual((await call("POST", "/api/watch", {"offer": "x", "phone": "01700000000"}))[1]["seen"][0]["people"], 1)
+            self.assertEqual((await call("POST", "/api/watch/undo", {"offer": body["offer"]}))[1]["seen"][0]["people"], 0)
+            self.assertEqual((await call("POST", "/api/watch", {"offer": "x", "phone": "123"}))[0], 422)
+            self.assertEqual((await call("POST", "/api/watch/report", {**body, "reasons": ["fraud"]}))[0], 422)
+            self.assertEqual((await call("POST", "/api/watch/report", {**body, "offer": "Driver"}))[0], 422)
+            self.assertEqual((await call("POST", "/api/assist", b"\xff\xd8\xff"))[0], 503)
+            self.assertEqual((await call("POST", "/api/assist", b"GIF89a"))[0], 415)
+            self.assertEqual((await call("POST", "/api/assist", b"%PDF broken"))[0], 422)
+            with patch("backend.assist.LIMIT", 10):
+                self.assertEqual((await call("POST", "/api/assist", b"\xff\xd8\xff" + b"x" * 20))[0], 413)
+            with patch.dict(os.environ, PK_ENV="production", PK_REPORT_KEY=""):
+                self.assertEqual((await call("POST", "/api/watch/report", body))[0], 503)
