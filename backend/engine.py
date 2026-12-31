@@ -30,7 +30,13 @@ WARNINGS = {
     "no_worker_cost": r"কোনো? (?:প্রকার )?অর্থ ব্যয় করতে হবে না|শূন্য অভিবাসন ব্যয়|zero[- ](?:migration )?cost",
     "receipt": r"রসিদ পরে|রশিদ পরে|receipt later",
 }
+# Banglish: Bangla typed in English letters, as most brokers write.
+_NOW = r"\b(?:aj|aji|aj e|ajke|ajkei|ekhoni|ekhuni|akhoni)\b"
+_SUM = r"(?:\b(?:taka|tk|ha[jz]ar|lakh|lac)\b|\b\d+k\b)"
+_GIVE = r"\b(?:pathan|pathaben|pathay|diben|den|din|diye|ko?ren|korun|korben|lagbe|dite hobe)\b"
 PRESSURE = (
+    rf"{_NOW}.{{0,30}}?{_SUM}.{{0,20}}?{_GIVE}|{_SUM}.{{0,45}}?{_GIVE}.{{0,15}}?{_NOW}|"
+    r"(?:টাকা|লাখ|হাজার).{0,12}(?:এখনই|এখনি|আজই|আজকের মধ্যে).{0,15}(?:লাগবে|দিন|দেন|পাঠান)|আজকের মধ্যে.{0,30}(?:দিলে|দিন|দেন|পাঠান)|"
     r"(?:আজই|today|immediately|এখনই).{0,45}?(?:পাঠান|দিন|বিকাশ কর|নগদ কর|জমা কর|pay|send)"
     r"|(?:pay|send).{0,45}?today"
 )
@@ -157,7 +163,7 @@ def pressure_quote(text):
     for part in re.split(r"[.!?;।\n]+", text):
         if re.search(
             r"\b(?:do not|don't|don’t|never)\s+(?:pay|send)\b|no payment|"
-            r"(?:পাঠাবেন|দেবেন|দিন|করবেন|দিতে হবে|পাঠাতে হবে)\s+না",
+            r"(?:পাঠাবেন|দেবেন|দিন|করবেন|দিতে হবে|পাঠাতে হবে)\s+না|\b(?:diben|deben|pathaben|korben)\s+na\b|\b(?:taka|tk)\s+(?:lagbe|lage)\s+na\b",
             part, re.I,
         ):
             continue

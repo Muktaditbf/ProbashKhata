@@ -57,6 +57,23 @@ class Accuracy(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual({f["kind"] for f in watch.flags(text)}, expected)
 
+    def test_banglish(self):
+        """Bangla typed in English letters, as brokers write."""
+        for text, country, pay, signs in (
+            ("Vai Malaysia te lok lagbe, beton 1700 ringgit, thaka free. Interview Dhaka te.", "MY", ("MYR", 1700), set()),
+            ("Kuwait cleaner, beton 75 KD. Dalal ke taka diben na.", "KW", ("KWD", 75), set()),
+            ("Jordan operator, beton 125 dinar, kono taka lagbe na.", "JO", ("JOD", 125), set()),
+            ("Dubai cleaner, betan 900 dirham. Aj CV pathan, interview kal.", "AE", ("AED", 900), set()),
+            ("Oman e lok lagbe, beton 110 rial. Age kaj er obhiggota lagbe.", "OM", ("OMR", 110), set()),
+            ("Saudi visa ready, 2 lakh taka advance lagbe.", "SA", None, {"pay_first"}),
+            ("Malaysia jete ajkei 20 hajar taka bkash koren.", "MY", None, {"cash_now", "wallet"}),
+            ("Qatar er visa. Rosid dewa hobe na, taka den.", "QA", None, {"no_receipt"}),
+            ("Oman er visa. Kauke bolben na.", "OM", None, {"secret"}),
+        ):
+            with self.subTest(text):
+                self.assertEqual(read(text), (country, pay))
+                self.assertEqual({f["kind"] for f in watch.flags(text)}, signs)
+
     def test_one_demand_is_one_sign(self):
         kinds = [f["kind"] for f in watch.flags("আজই ৫০ হাজার টাকা পাঠান, রসিদ পরে।")]
         self.assertEqual(kinds, ["cash_now", "no_receipt"])

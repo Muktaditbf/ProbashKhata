@@ -105,7 +105,7 @@ def normalized(s):
 
 # Bangla adds the case to the name, as in "কুয়েতে", "জর্ডানের" and "দুবাইতে".
 CASE = normalized("(?:য়ের|য়ে|ের|েই|ে|তে|র|য়)?")
-MORE = {"OM": ["Muscat", "মাস্কাট"], "SA": ["Saudi", "Dammam", "দাম্মাম"]}
+MORE = {"OM": ["Muscat", "মাস্কাট"], "SA": ["Saudi", "Dammam", "দাম্মাম"], "KR": ["Korea", "কোরিয়া"], "MY": ["মালয়শিয়া", "মালেশিয়া"]}
 # Include combining marks in the boundary check for Bengali names.
 NAMES = {code: re.compile(r"(?<![\w\u0980-\u09ff])(?:" + "|".join(
     re.escape(normalized(name)) for name in [c["en"], c["bn"], *c["aliases"], *MORE.get(code, [])]
@@ -124,19 +124,19 @@ LOCAL = {"SA": near("sr") + r"|sar|(?:saudi )?(?:riyal|rial)s?|(?:সৌদি )
          "KW": near("kd") + r"|kwd|(?:kuwaiti )?dinars?|(?:কুয়েতি )?দিনার", "BH": near(r"(?<!sdn )(?<!sdn\. )(?<!sdn\.)bhd|bd") + r"|(?:bahraini )?dinars?|(?:বাহরাইনি )?দিনার",
          "JO": near("jd") + r"|jod|(?:jordanian )?dinars?|(?:জর্ডানি(?:য়ান)? )?দিনার|জেডি", "LY": r"lyd|(?:libyan )?dinars?|(?:লিবি(?:য়ান|য়) )?দিনার",
          "IQ": r"iqd|(?:iraqi )?dinars?|(?:ইরাকি )?দিনার", "IT": r"eur|euros?|€|ইউরো", "DE": r"eur|euros?|€|ইউরো",
-         "KR": r"krw|₩|(?<![\u0980-\u09ff])ওন(?![\u0980-\u09ff])", "JP": r"jpy|¥|yen|ইয়েন", "GB": r"gbp|£|পাউন্ড",
-         "MU": r"mur|mauritian rupees?|(?:মরিশিয়ান )?রুপি", "AU": r"aud|a\$"}
+         "KR": r"krw|won|₩|(?<![\u0980-\u09ff])ওন(?![\u0980-\u09ff])", "JP": r"jpy|¥|yen|ইয়েন", "GB": r"gbp|£|পাউন্ড",
+         "MU": near("rs") + r"|mur|mauritian rupees?|(?:মরিশিয়ান )?রুপি", "AU": r"aud|a\$"}
 CURRENCY = {code: re.compile(r"(?<![a-z])(?:" + normalized(tokens) + r")(?![a-z])")
             for code, tokens in LOCAL.items()}
 # 2,060,000 and 20,60,000 are both in use.
 AMOUNT = r"(?<![\d.,])(?:\d{1,3}(?:,\d{2,3})*,\d{3}|\d{1,8})(?:\.\d{1,2})?(?!\d|[.,]\d)"
-PAY_LABEL = re.compile(r"\b(?:salary|basic|wages?|monthly pay|fixed pay)\b|বেতন|মজুরি|বেসিক|স্যালারি")
-BASIC = re.compile(normalized(r"\bbasic\b|ম[ূু]ল বেতন|বেসিক"))
+PAY_LABEL = re.compile(r"\b(?:salary|basic|wages?|monthly pay|fixed pay|bet[ao]n)\b|বেতন|মজুরি|বেসিক|স্যালারি")
+BASIC = re.compile(normalized(r"\bbasic\b|\bmul bet[ao]n\b|ম[ূু]ল বেতন|বেসিক"))
 OTHER = re.compile(normalized(
     r"\b(?:allowances?|food|overtime|ot|transport\w*|accommodation|housing|fees?|deposit|costs?|fine|penalty|deduct\w*|medical|"
-    r"levy|visa|bonus|loan|advance|total)\b|মোট|ভাতা|খাবার|খাওয়া|ফি|খরচ|জমা|জরিমানা|ওভারটাইম|মেডিকেল|ভিসা|কর্তন|বোনাস|অগ্রিম|ঋণ"))
+    r"levy|visa|bonus|loan|advance|total|khawa|khabar|khoroch|joma|ogrim)\b|মোট|ভাতা|খাবার|খাওয়া|ফি|খরচ|জমা|জরিমানা|ওভারটাইম|মেডিকেল|ভিসা|কর্তন|বোনাস|অগ্রিম|ঋণ"))
 UNCLEAR = re.compile(normalized(
-    r"\b(?:gross|net|weekly|hourly|yearly|annual|daily|not|to|per day|per hour|per week|per year|per annum|an hour|a day|fee|fees|deposit|cost|deduct|deduction|allowance)\b|"
+    r"\b(?:gross|net|weekly|hourly|yearly|annual|daily|not|to|per day|per hour|per week|per year|per annum|an hour|a day|fee|fees|deposit|cost|deduct|deduction|allowance|theke|na|soptahe|protidin|dine|ghontay)\b|"
     r"[-–—]|/hr|/day|/week|সাপ্তাহিক|দৈনিক|বার্ষিক|বছরে|ঘণ্টায়|প্রতিদিন|দিনে|থেকে|নয়|ফি|ভাতা|খরচ|না(?:\s|$)|\d\s*[kK]\b"))
 
 
