@@ -27,6 +27,7 @@ from .receipts import receipt
 from .engine import Check, Budget, analyze, budget
 from .evidence import Confirmation, compare_basic, findings, payslip
 from .finance import FinancedBudget, project
+from .voice import router as voice
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend" / "dist"
@@ -55,6 +56,7 @@ async def lifespan(app):
 
 app = FastAPI(title="ProbashKhata", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(router)
+app.include_router(voice)
 
 
 @app.exception_handler(RequestValidationError)
@@ -85,7 +87,7 @@ async def secure(request: Request, call_next):
             return JSONResponse({"detail": "invalid_origin"}, 403)
         if path.startswith(("/api/auth/", "/api/cases")) and headers.get("x-pk") != "1":
             return JSONResponse({"detail": "request_header_required"}, 403)
-        if path != "/api/read":
+        if path not in ("/api/read", "/api/voice/hear"):
             length = headers.get("content-length", "0" if request.method == "DELETE" else "")
             if not length.isascii() or not length.isdigit() or len(length) > 10:
                 return JSONResponse({"detail": "length_required"}, 411)
@@ -102,7 +104,7 @@ async def secure(request: Request, call_next):
         if request.url.path.startswith("/assets/") and response.status_code in (200, 206, 304) else "no-store",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     })
     if production():
         response.headers["Strict-Transport-Security"] = "max-age=31536000"

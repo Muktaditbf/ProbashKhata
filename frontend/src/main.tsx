@@ -42,6 +42,7 @@ import {
   hear,
   readableLines,
   speakLines,
+  hush,
   type HearFailure,
 } from "./voice";
 import Cases, { type Snapshot, type RecordKey } from "./Cases";
@@ -368,7 +369,10 @@ function App() {
   const [slip, setSlip] = state({ base: "", cut: "", additional: "" }),
     [listening, setListening] = state(false),
     [speaking, setSpeaking] = state(false);
-  const stopHearing = useRef(() => {}),
+  const [writing, setWriting] = state(false),
+    // Set once the worker agrees that sound or text may leave this device.
+    agreed = useRef(false);
+  const stopHearing = useRef<(discard?: boolean) => void>(() => {}),
     // Bumped when inputs change, so a late reply cannot describe old text.
     version = useRef(0),
     sums = useRef(0),
@@ -406,9 +410,9 @@ function App() {
     localStorage.lang = en ? "en" : "bn";
     document.title = title;
     // Speech already running is in the previous language.
-    window.speechSynthesis?.cancel();
+    hush();
     setSpeaking(false);
-    stopHearing.current();
+    stopHearing.current(true);
   }, [en]);
   useEffect(() => {
     const at = fixing.current;
@@ -487,9 +491,9 @@ function App() {
     return () => clearTimeout(timer);
   }, [screen, income, money, borrowed, loan]);
   function go(s: Screen) {
-    window.speechSynthesis?.cancel();
+    hush();
     setSpeaking(false);
-    stopHearing.current();
+    stopHearing.current(true);
     setScreen(s);
     error(null);
     late.current = null;
@@ -711,11 +715,20 @@ function App() {
       setReading(false);
     }
   }
+  function mayUseVoice() {
+    return (agreed.current ||= window.confirm(
+      t(
+        "কণ্ঠের জন্য আপনার কথা বা এই পাতার লেখা ওপেনএআই বা ব্রাউজারের সেবায় যেতে পারে। যা শুনবেন তা এআই কণ্ঠ, মানুষের নয়। চালু করবেন?",
+        "For voice, your words or this page's text may go to OpenAI or your browser's service. The voice you hear is AI, not a person. Continue?",
+      ),
+    ));
+  }
   function speak() {
     if (speaking) {
-      window.speechSynthesis.cancel();
+      hush();
       return setSpeaking(false);
     }
+    if (!mayUseVoice()) return;
     const root = document.querySelector("#read");
     if (!root) return;
     error(null);
@@ -738,16 +751,8 @@ function App() {
         "এখানে কণ্ঠে লেখা যাচ্ছে না। টাইপ করুন।",
         "Voice input unavailable. Please type.",
       ]);
-    if (
-      !window.confirm(
-        t(
-          "কথা লিখতে ব্রাউজার অডিও তার সেবায় পাঠাতে পারে। চালু করবেন?",
-          "Your browser may send audio to its speech service. Continue?",
-        ),
-      )
-    )
-      return;
-    window.speechSynthesis?.cancel();
+    if (!mayUseVoice()) return;
+    hush();
     error(null);
     setListening(true);
     stopHearing.current = hear(
@@ -766,8 +771,10 @@ function App() {
       },
       (failure) => {
         setListening(false);
+        setWriting(false);
         if (failure) error(hearing[failure]);
       },
+      () => setWriting(true),
     );
   }
   function fileButton(second = false) {
@@ -2111,11 +2118,14 @@ function App() {
                       <button
                         className="mic button"
                         aria-pressed={listening}
+                        disabled={writing}
                         onClick={dictate}
                       >
                         {listening ? <Bars /> : <Mic />}
                         <span>
-                          {listening
+                          {writing
+                            ? t("লিখছি…", "Writing…")
+                            : listening
                             ? t("শুনছি, থামান", "Listening, stop")
                             : t("বলুন", "Dictate")}
                         </span>

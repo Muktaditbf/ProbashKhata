@@ -146,6 +146,7 @@ def u2_long_text(p):
 def u2_listen(p):
     """The whole report is queued in short lines, and Stop really stops."""
     p.add_init_script(SPEECH)
+    p.on("dialog", lambda d: d.accept())
     p.goto(URL)
     sample(p)
     listen = p.locator(".listen")
@@ -194,6 +195,34 @@ def u2_dictate(p):
     assert p.evaluate("session.gone") == 1
     p.wait_for_timeout(200)
     assert p.locator("#offer-text").input_value() == "five lakh"
+
+
+
+RECORDER = """
+navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[{stop(){window.freed=1}}]});
+window.MediaRecorder=class{static isTypeSupported(){return true}
+start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['sound'])});this.onstop()}};
+"""
+
+
+def u6_server_voice(p):
+    """With server voice on, a recording becomes text and a failure says so."""
+    p.add_init_script(RECORDER)
+    p.on("dialog", lambda d: d.accept())
+    p.route("**/api/voice", lambda r: r.fulfill(json={"on": True}))
+    p.route("**/api/voice/hear?lang=bn", lambda r: r.fulfill(json={"text": "বেতন ৩৪৫ ডলার"}))
+    p.route("**/api/voice/speak", lambda r: r.fulfill(status=502, json={"detail": "voice_401"}))
+    p.goto(URL)
+    mic = p.locator(".mic")
+    mic.click()
+    p.get_by_text("শুনছি, থামান").wait_for()
+    mic.click()
+    p.locator(".toast[role=status]").wait_for()
+    assert p.locator("#offer-text").input_value() == "বেতন ৩৪৫ ডলার" and p.evaluate("freed")
+    sample(p)
+    p.locator(".listen").click()
+    p.locator("[role=alert]").wait_for()
+    assert "শুনুন" in p.locator(".listen").inner_text()
 
 
 def u2_late_reply(p):
