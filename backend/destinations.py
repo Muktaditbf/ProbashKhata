@@ -107,7 +107,7 @@ def normalized(s):
 NAMES = {code: re.compile(r"(?<![\w\u0980-\u09ff])(?:" + "|".join(
     re.escape(normalized(name)) for name in [c["en"], c["bn"], *c["aliases"]]
 ) + r")(?![\w\u0980-\u09ff])") for code, c in COUNTRIES.items()}
-LOCAL = {"SA": r"sar|সৌদি রিয়াল", "QA": r"qar|qr|কাতারি রিয়াল", "MY": r"myr|rm|রিঙ্গিত",
+LOCAL = {"SA": r"sar|সৌদি রিয়াল", "QA": r"qar|qr|কাতারি রিয়াল", "MY": r"myr|rm|রিঙ্গিত|আরএম",
          "SG": r"sgd|s\$|সিঙ্গাপুরি ডলার", "AE": r"aed|dhs?|দিরহাম"}
 CURRENCY = {code: re.compile(r"(?<![a-z])(?:" + normalized(tokens) + r")(?![a-z])")
             for code, tokens in LOCAL.items()}
@@ -124,11 +124,30 @@ def destination(text):
     return matches
 
 
+def table_amount(text, code):
+    """A notice can state pay in a table. The column heading names it and every row must agree."""
+    lines = text.split("\n")
+    for at, line in enumerate(lines):
+        if not re.search(r"মাসিক মূল বেতন|monthly basic (?:salary|wage|pay)|basic monthly (?:salary|wage|pay)", line) or re.search(r"\d", line):
+            continue
+        token = CURRENCY[code].pattern
+        found = [m[1] or m[2] for row in lines[at + 1:at + 9]
+                 for m in re.finditer(rf"(?:{token})\s*({AMOUNT})|({AMOUNT})\s*(?:{token})", row)]
+        values = {float(x.replace(",", "")) for x in found}
+        # Every mention in the document must be one of these cells.
+        if len(values) == 1 and len(found) == len(CURRENCY[code].findall(text)):
+            return values.pop()
+
+
 def local_amount(raw, code):
     """Only show a single labelled amount. Never infer a pay period or convert it."""
     text = normalized(raw)
     currencies = [k for k, pattern in CURRENCY.items() for _ in pattern.finditer(text)]
-    if currencies != [code] or re.search(r"\busd\b|(?<!s)\$", text):
+    if set(currencies) != {code} or re.search(r"\busd\b|(?<!s)\$", text):
+        return None
+    if (value := table_amount(text, code)):
+        return dict(currency=COUNTRIES[code]["currency"], amount=value)
+    if len(currencies) != 1:
         return None
     line = next(s for s in re.split(r"[\n;|।]", text) if CURRENCY[code].search(s))
     if not PAY_LABEL.search(line) or UNCLEAR.search(line):

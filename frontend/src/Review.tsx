@@ -121,7 +121,7 @@ export function ReceiptImport({
     setResult(null);
     setQuality([]);
     try {
-      if (file && file.size > 5242880) throw Error();
+      if (file && file.size > 12582912) throw Error();
       const doc = file ? await api("read", file) : null;
       if (doc) {
         setText(doc.text);

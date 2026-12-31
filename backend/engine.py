@@ -25,6 +25,7 @@ WARNINGS = {
     "medical": r"medical expenses paid by (?:the )?(?:employee|worker)|চিকিৎসা নিজের খরচে",
     "probation": r"probation(?:ary)? period|পরীক্ষাকাল|فترة التجربة",
     "termination": r"termination without notice|বিনা নোটিশে বরখাস্ত|إنهاء دون إشعار",
+    "no_worker_cost": r"কোনো? (?:প্রকার )?অর্থ ব্যয় করতে হবে না|শূন্য অভিবাসন ব্যয়|zero[- ](?:migration )?cost",
     "receipt": r"রসিদ পরে|রশিদ পরে|receipt later",
 }
 PRESSURE = (
@@ -196,14 +197,15 @@ def analyze(query):
         if len(matches) == 1 and not mixed and any(contains(text, clean(name)) for name in permission["country"])
         else None
     )
-    pay = usd(text)
+    stated = pay_line(text)
+    pay = usd(stated)
     different_job = bool(target and (
         named(contract, known, "employer") - {target.employer}
         or named(contract, jobs, "role") - {target.role}
     ))
     paid = pay_line(contract)
     other = usd(paid) if not different_job else None
-    comparable = bool(target and pay and comparable_pay(permission, text))
+    comparable = bool(target and pay and comparable_pay(permission, stated))
     alternatives = [
         [job.employer, job.role, job.low] for job in jobs
         if target and pay and permission["currency"] == "USD" and job != target
@@ -227,7 +229,7 @@ def analyze(query):
             if row["kind"] in TERMS or row["kind"] in SENTENCES:
                 clauses.append(dict(source=label, kind=row["kind"], quote=row["quote"]))
         for kind, pattern in WARNINGS.items():
-            if match := re.search(pattern, raw, re.I):
+            if match := re.search(normalize("NFC", pattern), normalize("NFC", raw), re.I):
                 clauses.append(dict(source=label, kind=kind, quote=match.group()))
         if quote := pressure_quote(raw):
             clauses.append(dict(source=label, kind="pay_now", quote=quote))
@@ -236,7 +238,7 @@ def analyze(query):
     )
     change = (
         other - pay
-        if pay and other and same_job and basis(text) and basis(paid)
+        if pay and other and same_job and basis(stated) and basis(paid)
         else None
     )
     terms, counts = compare_terms(evidence["offer"], evidence["contract"], same_job)
@@ -244,7 +246,7 @@ def analyze(query):
     gap = (
         other - pay
         if pay and other and not target and not named(contract, known, "employer") - employers
-        and basis(text) and basis(paid)
+        and basis(stated) and basis(paid)
         else None
     )
     # A limit belongs to one letter. Never attach it to an agency alone.
@@ -287,7 +289,7 @@ def analyze(query):
         clauses=clauses,
         url=permission.get("url") if permission and not mixed else None,
         missingRL=not ids and not rl,
-        monthly=basis(text),
+        monthly=basis(stated),
         contractMonthly=basis(paid) and (same_job or not target),
     )
 

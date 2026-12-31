@@ -285,26 +285,26 @@ function PayFix({
       )}
       <div className="fix">
         <label htmlFor="fix">{t("বেতন ভুল পড়েছে?", "Pay read wrongly?")}</label>
-      <button
-        className="step"
-        aria-label={t("৫ ডলার কমান", "Take off 5 dollars")}
-        onClick={() => to(String(current.current - 5))}
-      >
-        −
-      </button>
-      <input
-        id="fix"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => to(e.target.value)}
-      />
-      <button
-        className="step"
-        aria-label={t("৫ ডলার বাড়ান", "Add 5 dollars")}
-        onClick={() => to(String(current.current + 5))}
-      >
-        +
-      </button>
+        <button
+          className="step"
+          aria-label={t("৫ ডলার কমান", "Take off 5 dollars")}
+          onClick={() => to(String(current.current - 5))}
+        >
+          −
+        </button>
+        <input
+          id="fix"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => to(e.target.value)}
+        />
+        <button
+          className="step"
+          aria-label={t("৫ ডলার বাড়ান", "Add 5 dollars")}
+          onClick={() => to(String(current.current + 5))}
+        >
+          +
+        </button>
       </div>
       {now !== written.current && (
         <button className="button" onClick={() => to(String(written.current))}>
@@ -317,6 +317,9 @@ function PayFix({
     </>
   );
 }
+// The server reads these currencies, so do not say that the pay is missing.
+const OTHER_MONEY =
+  /\b(?:myr|rm|sar|qar|qr|sgd|aed|dhs?)\b|রিঙ্গিত|আরএম|রি.{1,2}াল|দিরহাম/i;
 async function api(path: string, data: object) {
   const file = data instanceof File;
   const res = await fetch("/api/" + path, {
@@ -326,7 +329,10 @@ async function api(path: string, data: object) {
     },
     body: file ? data : JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok)
+    throw new Error(String(res.status), {
+      cause: (await res.json().catch(() => null))?.detail,
+    });
   return res.json();
 }
 function App() {
@@ -676,7 +682,7 @@ function App() {
     setBusy(true);
     setReading(true);
     try {
-      if (file.size > 5242880) throw new Error("413");
+      if (file.size > 12582912) throw new Error("413");
       const now = version.current;
       // Textareas count CRLF as one character, so offsets need plain newlines.
       const doc = await api("read", file);
@@ -706,9 +712,19 @@ function App() {
           "এখন অনেকে নথি দিচ্ছেন। এক মিনিট পরে আবার চেষ্টা করুন, অথবা লিখুন।",
           "Many documents are being read now. Try again in a minute, or type instead.",
         ]);
+      if (e instanceof Error && e.cause === "short_pdf_required")
+        return error([
+          "পিডিএফটি ৫ পাতার বেশি, বা পাসওয়ার্ড দেওয়া। যে পাতায় বেতন ও শর্ত আছে শুধু সেগুলোর ছবি বা পিডিএফ দিন।",
+          "This PDF has more than 5 pages or a password. Send only the pages with the pay and terms.",
+        ]);
+      if (e instanceof Error && e.message === "413")
+        return error([
+          "ফাইলটি ১২ এমবির চেয়ে বড়। যে পাতায় বেতন ও শর্ত আছে তার ছবি দিন।",
+          "This file is over 12 MB. Send a photo of the page with the pay and terms.",
+        ]);
       error([
-        "ফাইল পড়া যায়নি। ৫ এমবি ও ৫ পাতার মধ্যে রাখুন অথবা লিখুন।",
-        "Could not read. Use up to 5 MB and 5 pages, or type instead.",
+        "লেখা পড়া যায়নি। আলোতে সোজা করে আবার ছবি তুলুন, অথবা লিখুন।",
+        "Could not read any text. Take the photo again in good light, or type instead.",
       ]);
     } finally {
       setBusy(false);
@@ -933,6 +949,10 @@ function App() {
     deductions: t("কী কী টাকা কাটা হবে জিজ্ঞেস করুন", "Ask about deductions"),
     pay_now: t("দ্রুত টাকা পাঠাতে চাপ", "Pressure to pay now"),
     receipt: t("পরে রসিদ দেওয়ার কথা", "Receipt promised later"),
+    no_worker_cost: t(
+      "কাগজ বলছে আপনার কোনো টাকা লাগবে না",
+      "The paper says you pay nothing",
+    ),
   };
   function pageNote(a: Anchor, i: number) {
     const labels: Record<string, string> = {
@@ -1344,13 +1364,22 @@ function App() {
     const rush = r ? has("offer", "pay_now") : seen.rush,
       late = r ? has("offer", "receipt") : seen.late;
     const asked = cell(
-      rush ? t("এখনই চাইছে", "Wants it now") : late ? t("রসিদ পরে", "Receipt later") : "",
+      rush
+        ? t("এখনই চাইছে", "Wants it now")
+        : late
+          ? t("রসিদ পরে", "Receipt later")
+          : "",
       r ? none : later[0],
     );
     if (!r)
       return [
         line("job", "nil", later, later),
-        line("pay", "nil", cell(seen.pay ? usd(seen.pay) : "", later[0]), later),
+        line(
+          "pay",
+          "nil",
+          cell(seen.pay ? usd(seen.pay) : "", later[0]),
+          later,
+        ),
         line("food", "nil", later, later),
         line("money", rush || late ? "bad" : "nil", asked, later),
       ];
@@ -1383,18 +1412,28 @@ function App() {
     const judge = (field: string): Tone =>
       face === "g"
         ? "nil"
-        : ((
-            { matched: "ok", mismatch: "bad" } as Record<string, Tone>
-          )[r.terms[field]?.status] ?? "nil");
+        : (({ matched: "ok", mismatch: "bad" } as Record<string, Tone>)[
+            r.terms[field]?.status
+          ] ?? "nil");
     const p = r.permission;
     const rows = [
-      line("job", (face === "g" ? r.reference : same) ? "ok" : "nil", job, job, same ? job : unknown),
+      line(
+        "job",
+        (face === "g" ? r.reference : same) ? "ok" : "nil",
+        job,
+        job,
+        same ? job : unknown,
+      ),
       line(
         "pay",
         gap == null ? "nil" : gap ? "bad" : "ok",
         amount(offerPay, r.localPay),
         p
-          ? [p.currency === "USD" && p.low === p.high ? usd(p.low) : officialPay(r)[0]]
+          ? [
+              p.currency === "USD" && p.low === p.high
+                ? usd(p.low)
+                : officialPay(r)[0],
+            ]
           : unknown,
         amount(r.contractPay, r.localContractPay),
         gap ? signed(face === "g" ? gap : -gap) : undefined,
@@ -1410,7 +1449,16 @@ function App() {
     ];
     return face === "g"
       ? rows
-      : [...rows, line("over", judge("overtime"), extra("offer"), blank, extra("contract"))];
+      : [
+          ...rows,
+          line(
+            "over",
+            judge("overtime"),
+            extra("offer"),
+            blank,
+            extra("contract"),
+          ),
+        ];
   }
   const face = r && contract ? side : "g",
     rows = facts(face),
@@ -1436,7 +1484,10 @@ function App() {
         ? [
             t("কাজের নাম মিলেছে", "The job matches"),
             c
-              ? t("অফার আর চুক্তি একই কাজের।", "Both papers are for the same job.")
+              ? t(
+                  "অফার আর চুক্তি একই কাজের।",
+                  "Both papers are for the same job.",
+                )
               : t(
                   "এই কাজের অনুমতি আছে। তবে যে টাকা চাইছে সে এজেন্সির লোক কি না, তা এতে জানা যায় না।",
                   "This job has a permission. That does not show whether the person asking for money works for the agency.",
@@ -1463,13 +1514,18 @@ function App() {
             ),
           ];
     if (row.key === "pay") {
-      const other = c ? t("চুক্তিতে", "The contract") : t("অনুমতিতে", "The permission");
+      const other = c
+        ? t("চুক্তিতে", "The contract")
+        : t("অনুমতিতে", "The permission");
       const gap = c ? -(x.change ?? x.gap ?? 0) : (x.delta ?? 0);
       if (row.tone === "ok")
         return [
           t("বেতন মিলেছে", "The pay matches"),
           c
-            ? t("অফার আর চুক্তিতে একই বেতন লেখা।", "The offer and the contract state the same pay.")
+            ? t(
+                "অফার আর চুক্তিতে একই বেতন লেখা।",
+                "The offer and the contract state the same pay.",
+              )
             : deltaText(x),
           t(
             "এই বেতন কি চুক্তিতেও লেখা থাকবে?",
@@ -1480,7 +1536,10 @@ function App() {
         return [
           gap > 0
             ? t(`বেতন ${usd(gap)} বেশি বলছে`, `The offer says ${usd(gap)} more`)
-            : t(`বেতন ${usd(-gap)} কম বলছে`, `The offer says ${usd(-gap)} less`),
+            : t(
+                `বেতন ${usd(-gap)} কম বলছে`,
+                `The offer says ${usd(-gap)} less`,
+              ),
           c
             ? t(
                 "চুক্তিতে যা লেখা, সাধারণত সেটাই পাবেন।",
@@ -1521,7 +1580,10 @@ function App() {
           : row.tone === "ok"
             ? t("খাবারের কথা মিলেছে", "Meals match")
             : has("offer", "food")
-              ? t("খাবার ফ্রি, শুধু অফারে লেখা", "Free meals, but only in the offer")
+              ? t(
+                  "খাবার ফ্রি, শুধু অফারে লেখা",
+                  "Free meals, but only in the offer",
+                )
               : t("খাবারের কথা নিশ্চিত নয়", "Meals are not settled"),
         t(
           "খাবার নিজের হলে মাসের খরচ বাড়বে।",
@@ -1588,12 +1650,10 @@ function App() {
     }, 50);
   }
   function copy(text: string) {
-    navigator.clipboard
-      ?.writeText(text)
-      .then(
-        () => error(["কপি হয়েছে।", "Copied.", "info"]),
-        () => error(["কপি করা যায়নি।", "Could not copy."]),
-      );
+    navigator.clipboard?.writeText(text).then(
+      () => error(["কপি হয়েছে।", "Copied.", "info"]),
+      () => error(["কপি করা যায়নি।", "Could not copy."]),
+    );
   }
   /** What a difference in monthly pay adds up to over the contract. */
   function worth(gap: number) {
@@ -1628,9 +1688,15 @@ function App() {
       has(s, "fixed_overtime") ?? has(s, "overtime"),
     ]),
   };
-  const both = currency === "USD" && !!r?.monthly && !!r.pay && !!r.contractMonthly && !!r.contractPay;
+  const both =
+    currency === "USD" &&
+    !!r?.monthly &&
+    !!r.pay &&
+    !!r.contractMonthly &&
+    !!r.contractPay;
   const pays: Pay[] = [];
-  if (currency === "USD" && r?.monthly && r.pay) pays.push({ name: t("অফার", "Offer"), usd: r.pay });
+  if (currency === "USD" && r?.monthly && r.pay)
+    pays.push({ name: t("অফার", "Offer"), usd: r.pay });
   if (currency === "USD" && r?.contractMonthly && r.contractPay)
     pays.push({ name: t("চুক্তি", "Contract"), usd: r.contractPay });
   if (+income && !pays.some((x) => x.usd === +income))
@@ -1654,51 +1720,47 @@ function App() {
     );
   }
   function addPayment() {
-                        if (
-                          !date.trim() ||
-                          payments.length >= 200 ||
-                          !(Number(amount) > 0) ||
-                          Number(amount) > 1e10
-                        )
-                          return error(invalid);
-                        if (
-                          payments.some(
-                            (p) =>
-                              p.amount === Number(amount) &&
-                              date.trim().toLowerCase() ===
-                                p.title.trim().toLowerCase(),
-                          ) &&
-                          !window.confirm(
-                            t(
-                              "একই তথ্য আছে। আবার যোগ করবেন?",
-                              "Possible duplicate. Add again?",
-                            ),
-                          )
-                        )
-                          return;
-                        pay([
-                          ...payments,
-                          {
-                            amount: Number(amount),
-                            title: date.trim(),
-                            receipt: rc,
-                            include: true,
-                          },
-                        ]);
-                        setAmount("");
-                        setDate("");
-                        setRc(false);
-                        changed();
-                        error(
-                          rc
-                            ? ["খাতায় উঠেছে।", "Added to your records.", "info", undo(payments)]
-                            : [
-                                `${n(Number(amount))} টাকার রসিদ আজই চেয়ে নিন।`,
-                                `Ask for the ৳${n(Number(amount))} receipt today.`,
-                                undefined,
-                                undo(payments),
-                              ],
-                        );
+    if (
+      !date.trim() ||
+      payments.length >= 200 ||
+      !(Number(amount) > 0) ||
+      Number(amount) > 1e10
+    )
+      return error(invalid);
+    if (
+      payments.some(
+        (p) =>
+          p.amount === Number(amount) &&
+          date.trim().toLowerCase() === p.title.trim().toLowerCase(),
+      ) &&
+      !window.confirm(
+        t("একই তথ্য আছে। আবার যোগ করবেন?", "Possible duplicate. Add again?"),
+      )
+    )
+      return;
+    pay([
+      ...payments,
+      {
+        amount: Number(amount),
+        title: date.trim(),
+        receipt: rc,
+        include: true,
+      },
+    ]);
+    setAmount("");
+    setDate("");
+    setRc(false);
+    changed();
+    error(
+      rc
+        ? ["খাতায় উঠেছে।", "Added to your records.", "info", undo(payments)]
+        : [
+            `${n(Number(amount))} টাকার রসিদ আজই চেয়ে নিন।`,
+            `Ask for the ৳${n(Number(amount))} receipt today.`,
+            undefined,
+            undo(payments),
+          ],
+    );
   }
   const back = (
     <div className="top">
@@ -1883,15 +1945,15 @@ function App() {
                       {statuses[r.status] + t("। ", ". ")}
                       {r.gap ? (
                         <strong>
-                            {r.gap < 0
-                              ? t(
-                                  `একই চাকরির কাগজ হলে চুক্তিতে $${n(-r.gap)} কম। সই করার আগে লিখিত কারণ চান।`,
-                                  `If both papers are for the same job, the contract pays $${n(-r.gap)} less. Ask why in writing before you sign.`,
-                                )
-                              : t(
-                                  `একই চাকরির কাগজ হলে চুক্তিতে $${n(r.gap)} বেশি। কোনটি ঠিক, লিখিত জেনে নিন।`,
-                                  `If both papers are for the same job, the contract pays $${n(r.gap)} more. Ask in writing which one is right.`,
-                                )}
+                          {r.gap < 0
+                            ? t(
+                                `একই চাকরির কাগজ হলে চুক্তিতে $${n(-r.gap)} কম। সই করার আগে লিখিত কারণ চান।`,
+                                `If both papers are for the same job, the contract pays $${n(-r.gap)} less. Ask why in writing before you sign.`,
+                              )
+                            : t(
+                                `একই চাকরির কাগজ হলে চুক্তিতে $${n(r.gap)} বেশি। কোনটি ঠিক, লিখিত জেনে নিন।`,
+                                `If both papers are for the same job, the contract pays $${n(r.gap)} more. Ask in writing which one is right.`,
+                              )}
                         </strong>
                       ) : r.delta == null ? (
                         t(
@@ -1929,7 +1991,9 @@ function App() {
                         {
                           bad: t(
                             `${n(hits.length)}টি সমস্যা`,
-                            hits.length > 1 ? `${hits.length} problems` : "1 problem",
+                            hits.length > 1
+                              ? `${hits.length} problems`
+                              : "1 problem",
                           ),
                           nil: t(
                             `${n(hits.length)}টি জানা নেই`,
@@ -2051,38 +2115,38 @@ function App() {
                   </p>
                   <div className="card box">
                     <ReadQuality t={t} quality={quality.offer} />
-                  <textarea
-                    id="offer-text"
-                    aria-label={t("অফারের লেখা", "Offer text")}
-                    readOnly={busy}
-                    value={offer}
-                    maxLength={16000}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key === "Enter" &&
-                        (e.ctrlKey || e.metaKey) &&
-                        !busy
-                      )
-                        check();
-                    }}
-                    onChange={(e) => {
-                      const next = glance(e.target.value);
-                      clearDerived();
-                      setQuality((prev) => ({ ...prev, offer: [] }));
-                      setAnchors((a) => ({ ...a, offer: [] }));
-                      setOffer(e.target.value);
-                      if (next.rush && !seen.rush)
-                        error([
-                          "থামুন! এখনই টাকা চাওয়া বিপদের লক্ষণ।",
-                          "Stop! Asking for money right now is a warning sign.",
-                        ]);
-                      else if (!next.rush) error(null);
-                    }}
-                    placeholder={t(
-                      "অফারের লেখা এখানে দিন, অথবা কাগজের ছবি দিন",
-                      "Paste the offer here, or add a photo of the paper",
-                    )}
-                  />
+                    <textarea
+                      id="offer-text"
+                      aria-label={t("অফারের লেখা", "Offer text")}
+                      readOnly={busy}
+                      value={offer}
+                      maxLength={16000}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === "Enter" &&
+                          (e.ctrlKey || e.metaKey) &&
+                          !busy
+                        )
+                          check();
+                      }}
+                      onChange={(e) => {
+                        const next = glance(e.target.value);
+                        clearDerived();
+                        setQuality((prev) => ({ ...prev, offer: [] }));
+                        setAnchors((a) => ({ ...a, offer: [] }));
+                        setOffer(e.target.value);
+                        if (next.rush && !seen.rush)
+                          error([
+                            "থামুন! এখনই টাকা চাওয়া বিপদের লক্ষণ।",
+                            "Stop! Asking for money right now is a warning sign.",
+                          ]);
+                        else if (!next.rush) error(null);
+                      }}
+                      placeholder={t(
+                        "অফারের লেখা এখানে দিন, অথবা কাগজের ছবি দিন",
+                        "Paste the offer here, or add a photo of the paper",
+                      )}
+                    />
                     <div className="seen" aria-live="polite">
                       {offer && !busy && (
                         <>
@@ -2104,12 +2168,14 @@ function App() {
                               {clauses.receipt}
                             </span>
                           )}
-                          {!seen.pay && offer.length > 25 && (
-                            <span className="pill nil">
-                              <CircleHelp />
-                              {t("ডলারে বেতন পাইনি", "No pay in dollars yet")}
-                            </span>
-                          )}
+                          {!seen.pay &&
+                            offer.length > 25 &&
+                            !OTHER_MONEY.test(offer) && (
+                              <span className="pill nil">
+                                <CircleHelp />
+                                {t("ডলারে বেতন পাইনি", "No pay in dollars yet")}
+                              </span>
+                            )}
                         </>
                       )}
                     </div>
@@ -2126,8 +2192,8 @@ function App() {
                           {writing
                             ? t("লিখছি…", "Writing…")
                             : listening
-                            ? t("শুনছি, থামান", "Listening, stop")
-                            : t("বলুন", "Dictate")}
+                              ? t("শুনছি, থামান", "Listening, stop")
+                              : t("বলুন", "Dictate")}
                         </span>
                       </button>
                       <button
@@ -2139,30 +2205,33 @@ function App() {
                       </button>
                     </div>
                   </div>
-                {suggestion !== null && (
-                  <div className="info">
-                    {t(
-                      "এটা কি যাওয়ার মোট খরচ?",
-                      "Is this your total migration cost?",
-                    )}{" "}
-                    {tk(suggestion)}
-                    <div className="row">
-                      <button
-                        className="button"
-                        onClick={() => {
-                          setMoney({ ...money, cost: String(suggestion) });
-                          suggest(null);
-                          go("budget");
-                        }}
-                      >
-                        {t("হিসাবে নিন", "Use in budget")}
-                      </button>
-                      <button className="button" onClick={() => suggest(null)}>
-                        {t("বাদ দিন", "Dismiss")}
-                      </button>
+                  {suggestion !== null && (
+                    <div className="info">
+                      {t(
+                        "এটা কি যাওয়ার মোট খরচ?",
+                        "Is this your total migration cost?",
+                      )}{" "}
+                      {tk(suggestion)}
+                      <div className="row">
+                        <button
+                          className="button"
+                          onClick={() => {
+                            setMoney({ ...money, cost: String(suggestion) });
+                            suggest(null);
+                            go("budget");
+                          }}
+                        >
+                          {t("হিসাবে নিন", "Use in budget")}
+                        </button>
+                        <button
+                          className="button"
+                          onClick={() => suggest(null)}
+                        >
+                          {t("বাদ দিন", "Dismiss")}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
                   {!editing ? (
                     <button className="text" onClick={addContract}>
                       <Plus />
@@ -2170,23 +2239,23 @@ function App() {
                     </button>
                   ) : (
                     <div className="card">
-                    <ReadQuality t={t} quality={quality.contract} />
-                    <label className="field">
-                      {t("চুক্তির লেখা", "Contract text")}
-                      <textarea
-                        id="contract-text"
-                        readOnly={busy}
-                        value={contract}
-                        maxLength={16000}
-                        onChange={(e) => {
-                          clearDerived();
-                          setQuality((prev) => ({ ...prev, contract: [] }));
-                          setAnchors((a) => ({ ...a, contract: [] }));
-                          setContract(e.target.value);
-                        }}
-                      />
-                    </label>
-                    {fileButton(true)}
+                      <ReadQuality t={t} quality={quality.contract} />
+                      <label className="field">
+                        {t("চুক্তির লেখা", "Contract text")}
+                        <textarea
+                          id="contract-text"
+                          readOnly={busy}
+                          value={contract}
+                          maxLength={16000}
+                          onChange={(e) => {
+                            clearDerived();
+                            setQuality((prev) => ({ ...prev, contract: [] }));
+                            setAnchors((a) => ({ ...a, contract: [] }));
+                            setContract(e.target.value);
+                          }}
+                        />
+                      </label>
+                      {fileButton(true)}
                     </div>
                   )}
                   {r && (
@@ -2214,37 +2283,39 @@ function App() {
               )}
               {screen === "report" && r && (
                 <>
-                {asks && (
-                  <section className="card ask">
-                    <h3>
-                      {t(
-                        "টাকা চাইলে এই তিনটি জিজ্ঞেস করুন",
-                        "Asked for money? Ask these three things",
-                      )}
-                    </h3>
-                    {questions.map(([bn, eng], i) => (
-                      <label key={eng}>
-                        <input
-                          type="checkbox"
-                          checked={asks[i]}
-                          onChange={() =>
-                            setAsks(asks.map((v, j) => (i === j ? !v : v)))
-                          }
-                        />
-                        {t(bn, eng)}
-                      </label>
-                    ))}
-                    <p>{advice}</p>
-                    <button
-                      className="button"
-                      onClick={() =>
-                        copy(questions.map(([bn, eng]) => t(bn, eng)).join("\n"))
-                      }
-                    >
-                      {t("প্রশ্নগুলো কপি করুন", "Copy the questions")}
-                    </button>
-                  </section>
-                )}
+                  {asks && (
+                    <section className="card ask">
+                      <h3>
+                        {t(
+                          "টাকা চাইলে এই তিনটি জিজ্ঞেস করুন",
+                          "Asked for money? Ask these three things",
+                        )}
+                      </h3>
+                      {questions.map(([bn, eng], i) => (
+                        <label key={eng}>
+                          <input
+                            type="checkbox"
+                            checked={asks[i]}
+                            onChange={() =>
+                              setAsks(asks.map((v, j) => (i === j ? !v : v)))
+                            }
+                          />
+                          {t(bn, eng)}
+                        </label>
+                      ))}
+                      <p>{advice}</p>
+                      <button
+                        className="button"
+                        onClick={() =>
+                          copy(
+                            questions.map(([bn, eng]) => t(bn, eng)).join("\n"),
+                          )
+                        }
+                      >
+                        {t("প্রশ্নগুলো কপি করুন", "Copy the questions")}
+                      </button>
+                    </section>
+                  )}
                   {r.delta == null && (
                     <div className="card">
                       <h3>{t("যা করতে পারেন", "What you can do")}</h3>
@@ -2280,7 +2351,10 @@ function App() {
                           <div className="data match">
                             <span>
                               <small>
-                                {t("অনুমতিতে এই পদ", "This job in the permission")}
+                                {t(
+                                  "অনুমতিতে এই পদ",
+                                  "This job in the permission",
+                                )}
                               </small>
                               {r.reference[0]} · {r.reference[1]}
                               {r.permission?.memo && (
@@ -2340,7 +2414,11 @@ function App() {
                             </div>
                             {r.localContractPay
                               ? localSource("contract-text", contract)
-                              : sourceOf("contract-text", contract, r.contractPay)}
+                              : sourceOf(
+                                  "contract-text",
+                                  contract,
+                                  r.contractPay,
+                                )}
                           </>
                         )}
                         {offerPay && findAmount(offer, offerPay) && (
@@ -2371,40 +2449,40 @@ function App() {
                             n={n}
                           />
                         )}
-                  {r.cross && (
-                    <div className="data warn">
-                      <span>
-                        <small>
-                          {t(
-                            "একই অঙ্ক অন্য চাকরির পাশে",
-                            "Same amount, but for another job",
-                          )}
-                        </small>
-                        {r.cross[0]} · {r.cross[1]}
-                      </span>
-                      <b>${n(r.cross[2])}</b>
-                    </div>
-                  )}
-                  {r.alternatives.length > 1 && (
-                    <div className="info">
-                      {t(
-                        "একই অঙ্ক একাধিক পদের পাশে আছে",
-                        "Several jobs list this amount",
-                      )}
-                      {r.alternatives.map(([company, role, amount]) => (
-                        <p key={company}>
-                          {company} · {role} · USD {n(amount)}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                  {r.url && (
-                    <p>
-                      <a href={r.url} target="_blank" rel="noreferrer">
-                        {t("মূল অনুমতিপত্র ↗", "Original permission ↗")}
-                      </a>
-                    </p>
-                  )}
+                        {r.cross && (
+                          <div className="data warn">
+                            <span>
+                              <small>
+                                {t(
+                                  "একই অঙ্ক অন্য চাকরির পাশে",
+                                  "Same amount, but for another job",
+                                )}
+                              </small>
+                              {r.cross[0]} · {r.cross[1]}
+                            </span>
+                            <b>${n(r.cross[2])}</b>
+                          </div>
+                        )}
+                        {r.alternatives.length > 1 && (
+                          <div className="info">
+                            {t(
+                              "একই অঙ্ক একাধিক পদের পাশে আছে",
+                              "Several jobs list this amount",
+                            )}
+                            {r.alternatives.map(([company, role, amount]) => (
+                              <p key={company}>
+                                {company} · {role} · USD {n(amount)}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        {r.url && (
+                          <p>
+                            <a href={r.url} target="_blank" rel="noreferrer">
+                              {t("মূল অনুমতিপত্র ↗", "Original permission ↗")}
+                            </a>
+                          </p>
+                        )}
                       </>
                     ) : (
                       quotes[row.key].map(([source, quote]) => (
@@ -2450,86 +2528,91 @@ function App() {
                   <div className="card">
                     <h3>{t("এজেন্সি ও টাকা", "Agency and payment")}</h3>
                     {r.clauses.filter(isPayment).map(clauseLine)}
-                  <p
-                    className={
-                      "note " + (agencyBad ? "bad" : r.license ? "ok" : "wait")
-                    }
-                  >
-                    {r.agencyStatus === "cancelled"
-                      ? t("তালিকায় বাতিল", "Listed as cancelled")
-                      : r.agencyStatus === "suspended"
-                        ? t("তালিকায় স্থগিত", "Listed as suspended")
-                        : r.agencyStatus === "server_locked"
-                          ? t("তালিকায় লক করা আছে", "Directory entry locked")
-                          : r.agencyStatus === "conflict"
-                            ? t("এজেন্সির নাম মেলেনি", "Agency name mismatch") +
-                              (r.directory?.name
-                                ? " · " +
-                                  r.rl +
-                                  " — " +
-                                  t("তালিকায় নাম", "Listed name") +
-                                  " " +
-                                  r.directory.name
-                                : "")
-                            : r.agencyStatus === "name_unchecked"
-                              ? r.rl +
-                                " · " +
-                                t(
-                                  "এই আরএল তালিকায় আছে। নামটি নিজে মিলিয়ে নিন —",
-                                  "This RL is listed. Compare the name yourself:",
+                    <p
+                      className={
+                        "note " +
+                        (agencyBad ? "bad" : r.license ? "ok" : "wait")
+                      }
+                    >
+                      {r.agencyStatus === "cancelled"
+                        ? t("তালিকায় বাতিল", "Listed as cancelled")
+                        : r.agencyStatus === "suspended"
+                          ? t("তালিকায় স্থগিত", "Listed as suspended")
+                          : r.agencyStatus === "server_locked"
+                            ? t("তালিকায় লক করা আছে", "Directory entry locked")
+                            : r.agencyStatus === "conflict"
+                              ? t(
+                                  "এজেন্সির নাম মেলেনি",
+                                  "Agency name mismatch",
                                 ) +
-                                " " +
-                                r.directory?.name
-                              : r.agencyStatus === "expired"
-                                ? t(
-                                    "তালিকাভুক্ত মেয়াদ শেষ",
-                                    "Listed validity has ended",
-                                  )
-                                : r.license
-                                  ? r.company +
-                                    " · " +
+                                (r.directory?.name
+                                  ? " · " +
                                     r.rl +
-                                    " · " +
-                                    t("তালিকায় সক্রিয়", "Listed active") +
-                                    (r.directory?.validity
-                                      ? " · " + r.directory.validity
-                                      : "")
-                                  : t(
-                                      "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
-                                      "Agency licence unverified.",
-                                    )}
-                  </p>
-                  {r.directory && (
-                    <p>
-                      <a
-                        href={r.directory.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        RAIMS ↗
-                      </a>{" "}
-                      · {t("তথ্য নেওয়া হয়েছে", "Snapshot")} {r.directory.checked}
-                      {r.directory.stale &&
-                        t(
-                          " · মেয়াদ ও অবস্থা আবার যাচাই করুন",
-                          " · Recheck the current licence status",
-                        )}
+                                    " — " +
+                                    t("তালিকায় নাম", "Listed name") +
+                                    " " +
+                                    r.directory.name
+                                  : "")
+                              : r.agencyStatus === "name_unchecked"
+                                ? r.rl +
+                                  " · " +
+                                  t(
+                                    "এই আরএল তালিকায় আছে। নামটি নিজে মিলিয়ে নিন —",
+                                    "This RL is listed. Compare the name yourself:",
+                                  ) +
+                                  " " +
+                                  r.directory?.name
+                                : r.agencyStatus === "expired"
+                                  ? t(
+                                      "তালিকাভুক্ত মেয়াদ শেষ",
+                                      "Listed validity has ended",
+                                    )
+                                  : r.license
+                                    ? r.company +
+                                      " · " +
+                                      r.rl +
+                                      " · " +
+                                      t("তালিকায় সক্রিয়", "Listed active") +
+                                      (r.directory?.validity
+                                        ? " · " + r.directory.validity
+                                        : "")
+                                    : t(
+                                        "এজেন্সির লাইসেন্স নিশ্চিত হয়নি।",
+                                        "Agency licence unverified.",
+                                      )}
                     </p>
-                  )}
-                  {r.fee && r.url && (
-                    <div className="info">
-                      {t(
-                        "এই অনুমতিতে ভিসা ও ফ্লাইট নিশ্চিত হলে এজেন্সি চেক, ব্যাংক ড্রাফট বা পে-অর্ডারে নিতে পারে সর্বোচ্চ",
-                        "Under this permission, after visa and flight confirmation the agency may collect by cheque, bank draft or pay order up to",
-                      )}{" "}
-                      {tk(r.fee.limit)}.{" "}
-                      <a href={r.url} target="_blank" rel="noreferrer">
-                        {r.fee.clause &&
-                          t("ধারা", "Clause") + " " + r.fee.clause + " · "}
-                        {t("পৃষ্ঠা", "p.")} {r.fee.pages.map(n).join("–")} ↗
-                      </a>
-                    </div>
-                  )}
+                    {r.directory && (
+                      <p>
+                        <a
+                          href={r.directory.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          RAIMS ↗
+                        </a>{" "}
+                        · {t("তথ্য নেওয়া হয়েছে", "Snapshot")}{" "}
+                        {r.directory.checked}
+                        {r.directory.stale &&
+                          t(
+                            " · মেয়াদ ও অবস্থা আবার যাচাই করুন",
+                            " · Recheck the current licence status",
+                          )}
+                      </p>
+                    )}
+                    {r.fee && r.url && (
+                      <div className="info">
+                        {t(
+                          "এই অনুমতিতে ভিসা ও ফ্লাইট নিশ্চিত হলে এজেন্সি চেক, ব্যাংক ড্রাফট বা পে-অর্ডারে নিতে পারে সর্বোচ্চ",
+                          "Under this permission, after visa and flight confirmation the agency may collect by cheque, bank draft or pay order up to",
+                        )}{" "}
+                        {tk(r.fee.limit)}.{" "}
+                        <a href={r.url} target="_blank" rel="noreferrer">
+                          {r.fee.clause &&
+                            t("ধারা", "Clause") + " " + r.fee.clause + " · "}
+                          {t("পৃষ্ঠা", "p.")} {r.fee.pages.map(n).join("–")} ↗
+                        </a>
+                      </div>
+                    )}
                   </div>
                   {(r.clauses.some((c) => !isPayment(c)) ||
                     contract ||
@@ -2540,7 +2623,12 @@ function App() {
                       {anchors.offer?.map(pageNote)}
                       {anchors.contract?.map(pageNote)}
                       {contract && (
-                        <Compare terms={r.terms} counts={r.counts} t={t} n={n} />
+                        <Compare
+                          terms={r.terms}
+                          counts={r.counts}
+                          t={t}
+                          n={n}
+                        />
                       )}
                     </div>
                   )}
@@ -2586,703 +2674,737 @@ function App() {
                   </div>
                 </>
               )}
-            {screen === "budget" && (
-              <>
-                {back}
-                <section
-                  className={calc ? "summary stack" : undefined}
-                  aria-live="polite"
-                >
-                  <h2 className="hero">
-                    {!calc
-                      ? t("কত মাসে খরচ উঠবে?", "When will you break even?")
-                      : calc.months === null
-                        ? t("এই বেতনে খরচ উঠবে না", "No break-even on this pay")
-                        : t(
-                            `${n(calc.months)} মাসে খরচ উঠবে`,
-                            `${n(calc.months)} months to break even`,
+              {screen === "budget" && (
+                <>
+                  {back}
+                  <section
+                    className={calc ? "summary stack" : undefined}
+                    aria-live="polite"
+                  >
+                    <h2 className="hero">
+                      {!calc
+                        ? t("কত মাসে খরচ উঠবে?", "When will you break even?")
+                        : calc.months === null
+                          ? t(
+                              "এই বেতনে খরচ উঠবে না",
+                              "No break-even on this pay",
+                            )
+                          : t(
+                              `${n(calc.months)} মাসে খরচ উঠবে`,
+                              `${n(calc.months)} months to break even`,
+                            )}
+                    </h2>
+                    {calc && (
+                      <p
+                        className={"note " + (calc.balance < 0 ? "bad" : "ok")}
+                      >
+                        {calc.balance < 0
+                          ? t(
+                              `চুক্তি শেষে ${tk(-calc.balance)} ঘাটতি থাকবে।`,
+                              `${tk(-calc.balance)} short when the contract ends.`,
+                            )
+                          : t(
+                              `চুক্তি শেষে হাতে ${tk(calc.balance)} থাকবে।`,
+                              `${tk(calc.balance)} left when the contract ends.`,
+                            )}
+                      </p>
+                    )}
+                  </section>
+                  <div className="card">
+                    {both && (
+                      <div
+                        className="swap"
+                        role="group"
+                        aria-label={t("কোন বেতন ধরে হিসাব", "Pay to use")}
+                      >
+                        {[r!.pay, r!.contractPay].includes(+income) && (
+                          <i
+                            style={{
+                              transform: `translateX(${+income === r!.pay ? 0 : 100}%)`,
+                            }}
+                          />
+                        )}
+                        {(
+                          [
+                            ["offer", r?.monthly && r.pay],
+                            ["contract", r?.contractMonthly && r.contractPay],
+                          ] as const
+                        ).map(([k, v]) =>
+                          v ? (
+                            <button
+                              key={k}
+                              aria-pressed={Number(income) === v}
+                              onClick={() => {
+                                setIncome(String(v));
+                                changed();
+                              }}
+                            >
+                              {k === "offer"
+                                ? t("অফার", "Offer")
+                                : t("চুক্তি", "Contract")}{" "}
+                              ${n(v)}
+                            </button>
+                          ) : null,
+                        )}
+                      </div>
+                    )}
+                    {field(
+                      costLabels.cost,
+                      money.cost,
+                      (cost) => setMoney({ ...money, cost }),
+                      [50000, 1000000, 10000],
+                    )}
+                    {field(
+                      costLabels.living,
+                      money.living,
+                      (living) => setMoney({ ...money, living }),
+                      [0, 40000, 500],
+                    )}
+                    {field(
+                      costLabels.family,
+                      money.family,
+                      (family) => setMoney({ ...money, family }),
+                      [0, 40000, 500],
+                    )}
+                    {r?.localPay && (
+                      <p className="info">
+                        {t("অফারে পাওয়া অঙ্ক", "Amount in the offer")}{" "}
+                        {r.localPay.currency} {n(r.localPay.amount)}.{" "}
+                        {t(
+                          "মাসিক আয় নিশ্চিত হলে তবেই নিচে লিখুন।",
+                          "Enter it below only once you have confirmed it is monthly.",
+                        )}
+                      </p>
+                    )}
+                    <label className="field">
+                      {t("কোন মুদ্রায় আয়", "Pay currency")}
+                      <select
+                        value={currency}
+                        onChange={(e) => {
+                          if (
+                            (income || Number(money.extra)) &&
+                            !window.confirm(
+                              t(
+                                "মুদ্রা বদলালে আয় ও বিনিময় হার মুছে যাবে। চালিয়ে যাবেন?",
+                                "Changing currency clears pay and the exchange rate. Continue?",
+                              ),
+                            )
+                          )
+                            return;
+                          setCurrency(e.target.value);
+                          setIncome("");
+                          setMoney({
+                            ...money,
+                            rate: e.target.value === "USD" ? newMoney.rate : "",
+                            extra: "0",
+                          });
+                          sums.current++;
+                          summary(null);
+                          changed();
+                        }}
+                      >
+                        {currencies.map((k) => (
+                          <option key={k}>{k}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="grid">
+                      {field(
+                        currency === "USD"
+                          ? t("আয় (ডলার/মাস)", "Pay (USD/month)")
+                          : t(
+                              `আয় (${currency}/মাস)`,
+                              `Pay (${currency}/month)`,
+                            ),
+                        income,
+                        setIncome,
+                      )}
+                      {(["rate", "months", "extra"] as const).map((k) => (
+                        <React.Fragment key={k}>
+                          {field(costLabels[k], money[k], (v) =>
+                            setMoney({ ...money, [k]: v }),
                           )}
-                  </h2>
-                  {calc && (
-                    <p className={"note " + (calc.balance < 0 ? "bad" : "ok")}>
-                      {calc.balance < 0
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <small>
+                      {currency === "USD"
                         ? t(
-                            `চুক্তি শেষে ${tk(-calc.balance)} ঘাটতি থাকবে।`,
-                            `${tk(-calc.balance)} short when the contract ends.`,
+                            "ডলারের দাম আর চুক্তির মাস আমরা ধরে নিয়েছি। আপনার কাগজ দেখে বদলে নিন।",
+                            "The dollar rate and contract months are our starting guess. Change them to match your papers.",
                           )
                         : t(
-                            `চুক্তি শেষে হাতে ${tk(calc.balance)} থাকবে।`,
-                            `${tk(calc.balance)} left when the contract ends.`,
+                            "আজকের বিনিময় হার ব্যাংক বা এক্সচেঞ্জ থেকে জেনে লিখুন।",
+                            "Ask a bank or exchange house for today's rate and enter it.",
                           )}
-                    </p>
-                  )}
-                </section>
-                <div className="card">
-                {both && (
-                <div className="swap" role="group" aria-label={t("কোন বেতন ধরে হিসাব", "Pay to use")}>
-                  {[r!.pay, r!.contractPay].includes(+income) && (
-                    <i
-                      style={{
-                        transform: `translateX(${+income === r!.pay ? 0 : 100}%)`,
-                      }}
-                    />
-                  )}
-                  {(
-                    [
-                      ["offer", r?.monthly && r.pay],
-                      ["contract", r?.contractMonthly && r.contractPay],
-                    ] as const
-                  ).map(([k, v]) =>
-                    v ? (
-                      <button
-                        key={k}
-                        aria-pressed={Number(income) === v}
-                        onClick={() => {
-                          setIncome(String(v));
-                          changed();
-                        }}
-                      >
-                        {k === "offer"
-                          ? t("অফার", "Offer")
-                          : t("চুক্তি", "Contract")}{" "}
-                        ${n(v)}
-                      </button>
-                    ) : null,
-                  )}
-                </div>
-                )}
-                {field(
-                  costLabels.cost,
-                  money.cost,
-                  (cost) => setMoney({ ...money, cost }),
-                  [50000, 1000000, 10000],
-                )}
-                {field(
-                  costLabels.living,
-                  money.living,
-                  (living) => setMoney({ ...money, living }),
-                  [0, 40000, 500],
-                )}
-                {field(
-                  costLabels.family,
-                  money.family,
-                  (family) => setMoney({ ...money, family }),
-                  [0, 40000, 500],
-                )}
-                {r?.localPay && (
-                  <p className="info">
-                    {t("অফারে পাওয়া অঙ্ক", "Amount in the offer")}{" "}
-                    {r.localPay.currency} {n(r.localPay.amount)}.{" "}
-                    {t(
-                      "মাসিক আয় নিশ্চিত হলে তবেই নিচে লিখুন।",
-                      "Enter it below only once you have confirmed it is monthly.",
-                    )}
-                  </p>
-                )}
-                <label className="field">
-                  {t("কোন মুদ্রায় আয়", "Pay currency")}
-                  <select
-                    value={currency}
-                    onChange={(e) => {
-                      if (
-                        (income || Number(money.extra)) &&
-                        !window.confirm(
-                          t(
-                            "মুদ্রা বদলালে আয় ও বিনিময় হার মুছে যাবে। চালিয়ে যাবেন?",
-                            "Changing currency clears pay and the exchange rate. Continue?",
-                          ),
-                        )
-                      )
-                        return;
-                      setCurrency(e.target.value);
-                      setIncome("");
-                      setMoney({
-                        ...money,
-                        rate: e.target.value === "USD" ? newMoney.rate : "",
-                        extra: "0",
-                      });
-                      sums.current++;
-                      summary(null);
-                      changed();
-                    }}
-                  >
-                    {currencies.map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="grid">
-                  {field(
-                    currency === "USD"
-                      ? t("আয় (ডলার/মাস)", "Pay (USD/month)")
-                      : t(`আয় (${currency}/মাস)`, `Pay (${currency}/month)`),
-                    income,
-                    setIncome,
-                  )}
-                  {(["rate", "months", "extra"] as const).map((k) => (
-                    <React.Fragment key={k}>
-                      {field(costLabels[k], money[k], (v) =>
-                        setMoney({ ...money, [k]: v }),
-                      )}
-                    </React.Fragment>
-                  ))}
-                </div>
-                <small>
-                  {currency === "USD"
-                    ? t(
-                        "ডলারের দাম আর চুক্তির মাস আমরা ধরে নিয়েছি। আপনার কাগজ দেখে বদলে নিন।",
-                        "The dollar rate and contract months are our starting guess. Change them to match your papers.",
-                      )
-                    : t(
-                        "আজকের বিনিময় হার ব্যাংক বা এক্সচেঞ্জ থেকে জেনে লিখুন।",
-                        "Ask a bank or exchange house for today's rate and enter it.",
-                      )}
-                </small>
-                <details
-                  className="import"
-                  open={!!(borrowed || loan) || undefined}
-                >
-                  <summary>
-                    {t("ঋণের কিস্তি (ঐচ্ছিক)", "Loan repayments (optional)")}
-                  </summary>
-                  <p>
-                    {t(
-                      "যাওয়ার খরচে ঋণের আসল একবার রাখুন। সুদ ও ফি শুধু নিচে দিন।",
-                      "Include principal once in migration cost. Enter interest and fees only here.",
-                    )}
-                  </p>
-                  {field(
-                    t("ঋণের আসল (৳)", "Borrowed (৳)"),
-                    borrowed,
-                    setBorrowed,
-                  )}
-                  <EvenLoan
-                    borrowed={borrowed}
-                    loan={loan}
-                    change={setLoan}
-                    field={field}
-                    t={t}
-                  />
-                  <details>
-                    <summary>
-                      {t("কিস্তি সমান নয়", "Instalments are not equal")}
-                    </summary>
-                    <label className="field">
-                      {t(
-                        "প্রতি লাইনে মাসসংখ্যা, মাসিক আসল, সুদ, ফি। ফাঁকা দিয়ে আলাদা করুন।",
-                        "Each line gives months, monthly principal, interest and fee. Separate with spaces.",
-                      )}
-                      <textarea
-                        value={loan}
-                        rows={3}
-                        maxLength={24000}
-                        placeholder="24 10000 500 50"
-                        onChange={(e) => setLoan(e.target.value)}
-                      />
-                    </label>
-                    <small>
-                      {t(
-                        "যেমন ২৪ ১০০০০ ৫০০ ৫০ অর্থ ২৪ মাসে প্রতি মাসে ১০,৫৫০ টাকা। ঋণের আসল ২,৪০,০০০।",
-                        "Example: 24 10000 500 50 means 24 payments of ৳10,550 on ৳240,000 principal.",
-                      )}
                     </small>
-                  </details>
-                </details>
-                {r?.fee && (
-                  <p className="info">
-                    {t(
-                      "এই অনুমতিতে এজেন্সির আদায়ের সীমা",
-                      "Agency collection limit in this permission",
-                    )}{" "}
-                    {tk(r.fee.limit)}.{" "}
-                    {t(
-                      "ব্যক্তিগত বাজেটের হিসাব আলাদা।",
-                      "Personal budgeting is separate.",
-                    )}
-                  </p>
-                )}
-                <button className="button" onClick={() => recalc()}>
-                  <Calculator />
-                  {t("হিসাব করুন", "Calculate")}
-                </button>
-                </div>
-                {calc && (
-                  <details className="card import rates">
-                    <summary>
-                      {t(
-                        "বিনিময় হার বদলালে কী হবে?",
-                        "What if the exchange rate changes?",
-                      )}
-                    </summary>
-                    <p>
-                      {t(
-                        "শুধু বিনিময় হার বদলে দেখানো। খরচ ও কিস্তি একই ধরা। এটি পূর্বাভাস নয়।",
-                        "Only the exchange rate changes here. Expenses and instalments stay fixed. This is not a forecast.",
-                      )}
-                    </p>
-                    {calc.scenarios.map((row) => (
-                      <p key={row.percent}>
-                        <b>
-                          {row.percent > 0
-                            ? t("৫% বাড়লে", "5% higher")
-                            : t("৫% কমলে", "5% lower")}
-                        </b>{" "}
-                        {row.months === null
-                          ? t("খরচ উঠবে না", "no break-even")
-                          : t(`${n(row.months)} মাসে উঠবে`, `${n(row.months)} months`)}
-                        {", "}
-                        {row.balance < 0
-                          ? t(
-                              `চুক্তি শেষে ${tk(-row.balance)} ঘাটতি`,
-                              `${tk(-row.balance)} short at contract end`,
-                            )
-                          : t(
-                              `চুক্তি শেষে ${tk(row.balance)} থাকবে`,
-                              `${tk(row.balance)} left at contract end`,
-                            )}
-                      </p>
-                    ))}
-                  </details>
-                )}
-                {calc && (
-                  <details className="card import">
-                    <summary>
-                      {t("হিসাবের বিস্তারিত", "See the working")}
-                    </summary>
-                    <p>
-                      {t(
-                        "কিস্তি বাদে প্রতি মাসে থাকবে",
-                        "Monthly remainder before instalments",
-                      )}{" "}
-                      {tk(
-                        (+income + +money.extra) * +money.rate -
-                          +money.living -
-                          +money.family,
-                      )}
-                    </p>
-                    <p>
-                      {t(
-                        "এই সময়ের মধ্যে খরচের সীমা",
-                        "Break-even spending limit",
-                      )}{" "}
-                      {tk(calc.limit)}
-                    </p>
-                    {calc.flow && (
-                      <>
-                        <p>
-                          {t("সুদ ও ফি", "Interest and fees")}{" "}
-                          {tk((calc.interest ?? 0) + (calc.fees ?? 0))}
-                        </p>
-                        <p>
-                          {t("চুক্তির পরে বাকি কিস্তি", "Payments after contract")}{" "}
-                          {tk(calc.remaining_due ?? 0)}
-                        </p>
-                        <p>
-                          {t(
-                            "চুক্তি শেষে বাকি কিস্তিও বাদ দেওয়া হয়েছে। খরচ ওঠার সময় স্থির আয় ধরে হিসাব করা।",
-                            "End balance reserves future payments. Break-even assumes continuing income.",
-                          )}
-                        </p>
-                        <details>
-                          <summary>
-                            {t("মাসিক হিসাব", "Monthly cash flow")}
-                          </summary>
-                          <div className="flow">
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>{t("মাস", "Month")}</th>
-                                  <th>{t("কিস্তি", "Payment")}</th>
-                                  <th>{t("অবশিষ্ট", "Available")}</th>
-                                  <th>{t("বাকি আসল", "Principal left")}</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {calc.flow.map((row) => (
-                                  <tr key={row.month}>
-                                    <td>{n(row.month)}</td>
-                                    <td>{tk(row.payment)}</td>
-                                    <td>{tk(row.available)}</td>
-                                    <td>{tk(row.outstanding)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </details>
-                      </>
-                    )}
-                  </details>
-                )}
-              </>
-            )}
-            {screen === "evidence" && (
-              <>
-                {back}
-                <div className="stack">
-                  <h2 className="hero">
-                    {total
-                      ? t(`${tk(total)} দিয়েছেন`, `You paid ${tk(total)}`)
-                      : t("টাকা দিলে এখানে লিখুন", "Write down every payment")}
-                  </h2>
-                  {total > 0 && (
-                    <>
-                      <div className="meter" aria-hidden="true">
-                        <i
-                          style={{ width: (1 - noReceipt / total) * 100 + "%" }}
-                        />
-                      </div>
+                    <details
+                      className="import"
+                      open={!!(borrowed || loan) || undefined}
+                    >
+                      <summary>
+                        {t("ঋণের কিস্তি (ঐচ্ছিক)", "Loan repayments (optional)")}
+                      </summary>
                       <p>
-                        {noReceipt
-                          ? t(
-                              `লাল অংশ: ${tk(noReceipt)}, রসিদ নেই`,
-                              `Red part: ${tk(noReceipt)} without a receipt`,
-                            )
-                          : t(
-                              "সব টাকার রসিদ আছে",
-                              "Every payment has a receipt",
-                            )}
+                        {t(
+                          "যাওয়ার খরচে ঋণের আসল একবার রাখুন। সুদ ও ফি শুধু নিচে দিন।",
+                          "Include principal once in migration cost. Enter interest and fees only here.",
+                        )}
                       </p>
-                    </>
-                  )}
-                  {!!money.cost && total > 0 && (
-                    <p>
-                      {+money.cost >= total
-                        ? t("বাজেট বাকি", "Remaining budget")
-                        : t("বাজেট ছাড়িয়েছে", "Over budget")}{" "}
-                      {tk(Math.abs(+money.cost - total))}
-                    </p>
-                  )}
-                </div>
-                <div className="card">
-                  <form
-                    className="stack"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      addPayment();
-                    }}
-                  >
-                  <div className="grid">
-                    <label className="field">
-                      {t("তারিখ ও খাত", "Date and purpose")}
-                      <input
-                        maxLength={250}
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                      {field(
+                        t("ঋণের আসল (৳)", "Borrowed (৳)"),
+                        borrowed,
+                        setBorrowed,
+                      )}
+                      <EvenLoan
+                        borrowed={borrowed}
+                        loan={loan}
+                        change={setLoan}
+                        field={field}
+                        t={t}
                       />
-                    </label>
-                    {field(t("পরিমাণ (৳)", "Amount (৳)"), amount, setAmount)}
-                  </div>
-                  <div className="row">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={rc}
-                        onChange={(e) => setRc(e.target.checked)}
-                      />
-                      {t("রসিদ আছে", "Have receipt")}
-                    </label>
-                    <button type="submit" className="button primary">
-                      + {t("যোগ করুন", "Add payment")}
+                      <details>
+                        <summary>
+                          {t("কিস্তি সমান নয়", "Instalments are not equal")}
+                        </summary>
+                        <label className="field">
+                          {t(
+                            "প্রতি লাইনে মাসসংখ্যা, মাসিক আসল, সুদ, ফি। ফাঁকা দিয়ে আলাদা করুন।",
+                            "Each line gives months, monthly principal, interest and fee. Separate with spaces.",
+                          )}
+                          <textarea
+                            value={loan}
+                            rows={3}
+                            maxLength={24000}
+                            placeholder="24 10000 500 50"
+                            onChange={(e) => setLoan(e.target.value)}
+                          />
+                        </label>
+                        <small>
+                          {t(
+                            "যেমন ২৪ ১০০০০ ৫০০ ৫০ অর্থ ২৪ মাসে প্রতি মাসে ১০,৫৫০ টাকা। ঋণের আসল ২,৪০,০০০।",
+                            "Example: 24 10000 500 50 means 24 payments of ৳10,550 on ৳240,000 principal.",
+                          )}
+                        </small>
+                      </details>
+                    </details>
+                    {r?.fee && (
+                      <p className="info">
+                        {t(
+                          "এই অনুমতিতে এজেন্সির আদায়ের সীমা",
+                          "Agency collection limit in this permission",
+                        )}{" "}
+                        {tk(r.fee.limit)}.{" "}
+                        {t(
+                          "ব্যক্তিগত বাজেটের হিসাব আলাদা।",
+                          "Personal budgeting is separate.",
+                        )}
+                      </p>
+                    )}
+                    <button className="button" onClick={() => recalc()}>
+                      <Calculator />
+                      {t("হিসাব করুন", "Calculate")}
                     </button>
                   </div>
-                  </form>
-                  {payments.map((p, i) => (
-                    <div className="data" key={i}>
-                      <span>
-                        {p.title} · {tk(p.amount)}
-                      </span>
-                      <button
-                        className={"receipt" + (p.receipt ? " held" : "")}
-                        aria-pressed={p.receipt}
-                        onClick={() => flip(i)}
-                      >
-                        {p.receipt
-                          ? t("রসিদ আছে", "Receipt held")
-                          : t("রসিদ পেয়েছি", "Got the receipt")}
-                      </button>
-                      <button
-                        className="tool"
-                        aria-label={t("সরান", "Remove") + " " + (i + 1)}
-                        onClick={() => {
-                          pay(payments.filter((_, j) => i !== j));
-                          changed();
-                          error([
-                            `${p.title}: সরানো হয়েছে।`,
-                            `${p.title}: removed.`,
-                            "info",
-                            undo(payments),
-                          ]);
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="card">
-                <ReceiptImport
-                  key={generation}
-                  api={api}
-                  t={t}
-                  apply={(title, value) => {
-                    if (
-                      (date || amount) &&
-                      !window.confirm(
-                        t("ফর্মের তথ্য বদলাবেন?", "Replace the payment form?"),
-                      )
-                    )
-                      return;
-                    setDate(title);
-                    setAmount(value);
-                    setRc(true);
-                  }}
-                />
-                </div>
-                <div className="card">
-                  <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
-                  <Payslip
-                    key={generation}
-                    api={api}
-                    en={en}
-                    text={payslip}
-                    update={(v) => {
-                      setPayslip(v);
-                      setMonth("");
-                      changed();
-                    }}
-                    contractPay={r?.contractMonthly ? r.contractPay : null}
-                    apply={(v) => {
-                      setSlip(v);
-                      setMonth("full");
-                      changed();
-                    }}
-                  />
-                  <div className="grid">
-                    {(["base", "cut", "additional"] as const).map((k, i) => (
-                      <React.Fragment key={k}>
-                        {field(
-                          [
-                            t("মূল বেতন", "Basic pay"),
-                            t("কর্তন", "Deductions"),
-                            t("বাড়তি আয়", "Extras"),
-                          ][i],
-                          slip[k],
-                          (v) => setSlip({ ...slip, [k]: v }),
+                  {calc && (
+                    <details className="card import rates">
+                      <summary>
+                        {t(
+                          "বিনিময় হার বদলালে কী হবে?",
+                          "What if the exchange rate changes?",
                         )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                  <fieldset>
-                    <legend>
-                      {t(
-                        "স্লিপটি কি পুরো মাসের?",
-                        "Is this payslip for a full month?",
+                      </summary>
+                      <p>
+                        {t(
+                          "শুধু বিনিময় হার বদলে দেখানো। খরচ ও কিস্তি একই ধরা। এটি পূর্বাভাস নয়।",
+                          "Only the exchange rate changes here. Expenses and instalments stay fixed. This is not a forecast.",
+                        )}
+                      </p>
+                      {calc.scenarios.map((row) => (
+                        <p key={row.percent}>
+                          <b>
+                            {row.percent > 0
+                              ? t("৫% বাড়লে", "5% higher")
+                              : t("৫% কমলে", "5% lower")}
+                          </b>{" "}
+                          {row.months === null
+                            ? t("খরচ উঠবে না", "no break-even")
+                            : t(
+                                `${n(row.months)} মাসে উঠবে`,
+                                `${n(row.months)} months`,
+                              )}
+                          {", "}
+                          {row.balance < 0
+                            ? t(
+                                `চুক্তি শেষে ${tk(-row.balance)} ঘাটতি`,
+                                `${tk(-row.balance)} short at contract end`,
+                              )
+                            : t(
+                                `চুক্তি শেষে ${tk(row.balance)} থাকবে`,
+                                `${tk(row.balance)} left at contract end`,
+                              )}
+                        </p>
+                      ))}
+                    </details>
+                  )}
+                  {calc && (
+                    <details className="card import">
+                      <summary>
+                        {t("হিসাবের বিস্তারিত", "See the working")}
+                      </summary>
+                      <p>
+                        {t(
+                          "কিস্তি বাদে প্রতি মাসে থাকবে",
+                          "Monthly remainder before instalments",
+                        )}{" "}
+                        {tk(
+                          (+income + +money.extra) * +money.rate -
+                            +money.living -
+                            +money.family,
+                        )}
+                      </p>
+                      <p>
+                        {t(
+                          "এই সময়ের মধ্যে খরচের সীমা",
+                          "Break-even spending limit",
+                        )}{" "}
+                        {tk(calc.limit)}
+                      </p>
+                      {calc.flow && (
+                        <>
+                          <p>
+                            {t("সুদ ও ফি", "Interest and fees")}{" "}
+                            {tk((calc.interest ?? 0) + (calc.fees ?? 0))}
+                          </p>
+                          <p>
+                            {t(
+                              "চুক্তির পরে বাকি কিস্তি",
+                              "Payments after contract",
+                            )}{" "}
+                            {tk(calc.remaining_due ?? 0)}
+                          </p>
+                          <p>
+                            {t(
+                              "চুক্তি শেষে বাকি কিস্তিও বাদ দেওয়া হয়েছে। খরচ ওঠার সময় স্থির আয় ধরে হিসাব করা।",
+                              "End balance reserves future payments. Break-even assumes continuing income.",
+                            )}
+                          </p>
+                          <details>
+                            <summary>
+                              {t("মাসিক হিসাব", "Monthly cash flow")}
+                            </summary>
+                            <div className="flow">
+                              <table>
+                                <thead>
+                                  <tr>
+                                    <th>{t("মাস", "Month")}</th>
+                                    <th>{t("কিস্তি", "Payment")}</th>
+                                    <th>{t("অবশিষ্ট", "Available")}</th>
+                                    <th>{t("বাকি আসল", "Principal left")}</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {calc.flow.map((row) => (
+                                    <tr key={row.month}>
+                                      <td>{n(row.month)}</td>
+                                      <td>{tk(row.payment)}</td>
+                                      <td>{tk(row.available)}</td>
+                                      <td>{tk(row.outstanding)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </details>
+                        </>
                       )}
-                    </legend>
-                    {(["full", "part"] as const).map((k) => (
-                      <label key={k}>
-                        <input
-                          type="radio"
-                          name="month"
-                          checked={month === k}
-                          onChange={() => {
-                            setMonth(k);
-                            changed();
-                          }}
-                        />
-                        {k === "full"
-                          ? t("হ্যাঁ, পুরো মাস", "Yes, a full month")
-                          : t("না, বা ছুটি ছিল", "No, or I had absences")}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <div
-                    aria-live="polite"
-                    className={
-                      !slipReady && !month
-                        ? undefined
-                        : "note " +
-                          (slipReady && (diff == null || diff < 0 || +slip.cut || takeHome < 0)
-                            ? "wait"
-                            : slipReady
-                              ? "ok"
-                              : "nil")
-                    }
-                  >
-                    {month === "part" ? (
+                    </details>
+                  )}
+                </>
+              )}
+              {screen === "evidence" && (
+                <>
+                  {back}
+                  <div className="stack">
+                    <h2 className="hero">
+                      {total
+                        ? t(`${tk(total)} দিয়েছেন`, `You paid ${tk(total)}`)
+                        : t("টাকা দিলে এখানে লিখুন", "Write down every payment")}
+                    </h2>
+                    {total > 0 && (
+                      <>
+                        <div className="meter" aria-hidden="true">
+                          <i
+                            style={{
+                              width: (1 - noReceipt / total) * 100 + "%",
+                            }}
+                          />
+                        </div>
+                        <p>
+                          {noReceipt
+                            ? t(
+                                `লাল অংশ: ${tk(noReceipt)}, রসিদ নেই`,
+                                `Red part: ${tk(noReceipt)} without a receipt`,
+                              )
+                            : t(
+                                "সব টাকার রসিদ আছে",
+                                "Every payment has a receipt",
+                              )}
+                        </p>
+                      </>
+                    )}
+                    {!!money.cost && total > 0 && (
                       <p>
-                        {t(
-                          "আংশিক মাস চুক্তির সঙ্গে সরাসরি মেলানো যায় না। কত দিনের বেতন এবং কেন কাটা হয়েছে, লিখিত জানতে চান।",
-                          "A partial month cannot be compared directly. Ask in writing which days were paid and why anything was deducted.",
-                        )}
+                        {+money.cost >= total
+                          ? t("বাজেট বাকি", "Remaining budget")
+                          : t("বাজেট ছাড়িয়েছে", "Over budget")}{" "}
+                        {tk(Math.abs(+money.cost - total))}
                       </p>
-                    ) : slipReady ? (
-                      takeHome < 0 ? (
-                        <p>{t(invalid[0], invalid[1])}</p>
-                      ) : (
-                        slipLines().map((x) => <p key={x}>{x}</p>)
-                      )
-                    ) : slip.base || month ? (
-                      <p>
-                        {t(
-                          "তিনটি অঙ্ক দিন আর পুরো মাস কি না জানান। কিছু না কাটলে ০ লিখুন।",
-                          "Fill all three amounts and answer the question. Enter 0 if nothing was deducted.",
-                        )}
-                      </p>
-                    ) : null}
+                    )}
                   </div>
-                </div>
-                <div className="card">
-                  <h3 id="complaint">
-                    {t("অভিযোগ প্রস্তুত করুন", "Prepare a complaint")}
-                  </h3>
-                  {available.length + payments.length > 0 && (
+                  <div className="card">
+                    <form
+                      className="stack"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        addPayment();
+                      }}
+                    >
+                      <div className="grid">
+                        <label className="field">
+                          {t("তারিখ ও খাত", "Date and purpose")}
+                          <input
+                            maxLength={250}
+                            value={date}
+                            onChange={(e) => setDate(e.target.value)}
+                          />
+                        </label>
+                        {field(
+                          t("পরিমাণ (৳)", "Amount (৳)"),
+                          amount,
+                          setAmount,
+                        )}
+                      </div>
+                      <div className="row">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={rc}
+                            onChange={(e) => setRc(e.target.checked)}
+                          />
+                          {t("রসিদ আছে", "Have receipt")}
+                        </label>
+                        <button type="submit" className="button primary">
+                          + {t("যোগ করুন", "Add payment")}
+                        </button>
+                      </div>
+                    </form>
+                    {payments.map((p, i) => (
+                      <div className="data" key={i}>
+                        <span>
+                          {p.title} · {tk(p.amount)}
+                        </span>
+                        <button
+                          className={"receipt" + (p.receipt ? " held" : "")}
+                          aria-pressed={p.receipt}
+                          onClick={() => flip(i)}
+                        >
+                          {p.receipt
+                            ? t("রসিদ আছে", "Receipt held")
+                            : t("রসিদ পেয়েছি", "Got the receipt")}
+                        </button>
+                        <button
+                          className="tool"
+                          aria-label={t("সরান", "Remove") + " " + (i + 1)}
+                          onClick={() => {
+                            pay(payments.filter((_, j) => i !== j));
+                            changed();
+                            error([
+                              `${p.title}: সরানো হয়েছে।`,
+                              `${p.title}: removed.`,
+                              "info",
+                              undo(payments),
+                            ]);
+                          }}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="card">
+                    <ReceiptImport
+                      key={generation}
+                      api={api}
+                      t={t}
+                      apply={(title, value) => {
+                        if (
+                          (date || amount) &&
+                          !window.confirm(
+                            t(
+                              "ফর্মের তথ্য বদলাবেন?",
+                              "Replace the payment form?",
+                            ),
+                          )
+                        )
+                          return;
+                        setDate(title);
+                        setAmount(value);
+                        setRc(true);
+                      }}
+                    />
+                  </div>
+                  <div className="card">
+                    <h3>{t("পে-স্লিপ (ডলার)", "Payslip (USD)")}</h3>
+                    <Payslip
+                      key={generation}
+                      api={api}
+                      en={en}
+                      text={payslip}
+                      update={(v) => {
+                        setPayslip(v);
+                        setMonth("");
+                        changed();
+                      }}
+                      contractPay={r?.contractMonthly ? r.contractPay : null}
+                      apply={(v) => {
+                        setSlip(v);
+                        setMonth("full");
+                        changed();
+                      }}
+                    />
+                    <div className="grid">
+                      {(["base", "cut", "additional"] as const).map((k, i) => (
+                        <React.Fragment key={k}>
+                          {field(
+                            [
+                              t("মূল বেতন", "Basic pay"),
+                              t("কর্তন", "Deductions"),
+                              t("বাড়তি আয়", "Extras"),
+                            ][i],
+                            slip[k],
+                            (v) => setSlip({ ...slip, [k]: v }),
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </div>
                     <fieldset>
                       <legend>
                         {t(
-                          "খসড়ায় কী কী থাকবে?",
-                          "What should the draft include?",
+                          "স্লিপটি কি পুরো মাসের?",
+                          "Is this payslip for a full month?",
                         )}
                       </legend>
-                      {available.map(([k, , label]) => (
+                      {(["full", "part"] as const).map((k) => (
                         <label key={k}>
                           <input
-                            type="checkbox"
-                            checked={uses(k)}
-                            onChange={(e) => {
-                              setOmitted(
-                                e.target.checked
-                                  ? omitted.filter((x) => x !== k)
-                                  : [...omitted, k],
-                              );
+                            type="radio"
+                            name="month"
+                            checked={month === k}
+                            onChange={() => {
+                              setMonth(k);
                               changed();
                             }}
                           />
-                          {label}
-                        </label>
-                      ))}
-                      {payments.map((p, i) => (
-                        <label key={"p" + i}>
-                          <input
-                            type="checkbox"
-                            checked={p.include}
-                            onChange={(e) => {
-                              pay(
-                                payments.map((x, j) =>
-                                  i === j
-                                    ? { ...x, include: e.target.checked }
-                                    : x,
-                                ),
-                              );
-                              changed();
-                            }}
-                          />
-                          {p.title} · {tk(p.amount)}
+                          {k === "full"
+                            ? t("হ্যাঁ, পুরো মাস", "Yes, a full month")
+                            : t("না, বা ছুটি ছিল", "No, or I had absences")}
                         </label>
                       ))}
                     </fieldset>
-                  )}
-                  <div className="row space">
-                    <button className="button primary" onClick={generate}>
-                      <FileText />
-                      {t("খসড়া তৈরি", "Create draft")}
-                    </button>
-                  </div>
-                  {draft && (
-                    <>
-                      {stale && (
-                        <p role="status" className="info">
+                    <div
+                      aria-live="polite"
+                      className={
+                        !slipReady && !month
+                          ? undefined
+                          : "note " +
+                            (slipReady &&
+                            (diff == null ||
+                              diff < 0 ||
+                              +slip.cut ||
+                              takeHome < 0)
+                              ? "wait"
+                              : slipReady
+                                ? "ok"
+                                : "nil")
+                      }
+                    >
+                      {month === "part" ? (
+                        <p>
                           {t(
-                            "এই খসড়ার পর তথ্য বদলেছে। আপনার লেখা রাখা আছে। মিলিয়ে নিন অথবা নতুন খসড়া তৈরি করুন।",
-                            "Your information changed after this draft. Your wording is kept. Check it, or create a new draft.",
+                            "আংশিক মাস চুক্তির সঙ্গে সরাসরি মেলানো যায় না। কত দিনের বেতন এবং কেন কাটা হয়েছে, লিখিত জানতে চান।",
+                            "A partial month cannot be compared directly. Ask in writing which days were paid and why anything was deducted.",
                           )}
                         </p>
-                      )}
-                      <textarea
-                        className="draft"
-                        aria-label={t("খসড়া", "Draft")}
-                        value={draft}
-                        onChange={(e) => {
-                          write(e.target.value);
-                          confirm(false);
-                        }}
-                      />
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={confirmed}
-                          onChange={(e) => confirm(e.target.checked)}
+                      ) : slipReady ? (
+                        takeHome < 0 ? (
+                          <p>{t(invalid[0], invalid[1])}</p>
+                        ) : (
+                          slipLines().map((x) => <p key={x}>{x}</p>)
+                        )
+                      ) : slip.base || month ? (
+                        <p>
+                          {t(
+                            "তিনটি অঙ্ক দিন আর পুরো মাস কি না জানান। কিছু না কাটলে ০ লিখুন।",
+                            "Fill all three amounts and answer the question. Enter 0 if nothing was deducted.",
+                          )}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="card">
+                    <h3 id="complaint">
+                      {t("অভিযোগ প্রস্তুত করুন", "Prepare a complaint")}
+                    </h3>
+                    {available.length + payments.length > 0 && (
+                      <fieldset>
+                        <legend>
+                          {t(
+                            "খসড়ায় কী কী থাকবে?",
+                            "What should the draft include?",
+                          )}
+                        </legend>
+                        {available.map(([k, , label]) => (
+                          <label key={k}>
+                            <input
+                              type="checkbox"
+                              checked={uses(k)}
+                              onChange={(e) => {
+                                setOmitted(
+                                  e.target.checked
+                                    ? omitted.filter((x) => x !== k)
+                                    : [...omitted, k],
+                                );
+                                changed();
+                              }}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                        {payments.map((p, i) => (
+                          <label key={"p" + i}>
+                            <input
+                              type="checkbox"
+                              checked={p.include}
+                              onChange={(e) => {
+                                pay(
+                                  payments.map((x, j) =>
+                                    i === j
+                                      ? { ...x, include: e.target.checked }
+                                      : x,
+                                  ),
+                                );
+                                changed();
+                              }}
+                            />
+                            {p.title} · {tk(p.amount)}
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    <div className="row space">
+                      <button className="button primary" onClick={generate}>
+                        <FileText />
+                        {t("খসড়া তৈরি", "Create draft")}
+                      </button>
+                    </div>
+                    {draft && (
+                      <>
+                        {stale && (
+                          <p role="status" className="info">
+                            {t(
+                              "এই খসড়ার পর তথ্য বদলেছে। আপনার লেখা রাখা আছে। মিলিয়ে নিন অথবা নতুন খসড়া তৈরি করুন।",
+                              "Your information changed after this draft. Your wording is kept. Check it, or create a new draft.",
+                            )}
+                          </p>
+                        )}
+                        <textarea
+                          className="draft"
+                          aria-label={t("খসড়া", "Draft")}
+                          value={draft}
+                          onChange={(e) => {
+                            write(e.target.value);
+                            confirm(false);
+                          }}
                         />
-                        {t("আমি পড়ে দেখেছি", "I reviewed the draft")}
-                      </label>
-                      <div className="row space">
-                        <button
-                          disabled={!confirmed}
-                          className="button"
-                          onClick={() => window.print()}
-                        >
-                          <Printer />
-                          {t("প্রিন্ট বা পিডিএফ", "Print or PDF")}
-                        </button>
-                        <a
-                          href="https://www.grs.gov.bd/"
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          {t("সরকারি পোর্টাল ↗", "Government portal ↗")}
-                        </a>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <small>
-                  {t(
-                    "ট্যাব বন্ধ করলে লেখা থাকবে না। রাখতে চাইলে সেভ করুন।",
-                    "Closing the tab loses your entries. Save to keep them.",
-                  )}
-                </small>
-              </>
-            )}
-            {screen === "help" && (
-              <>
-                {back}
-                <h2 className="hero">{helpTitle}</h2>
-                <p>{hint}</p>
-                <p>
-                  {t(
-                    "১. ছবি দিন। ঠিকভাবে পড়েছে কি না দেখুন। ভুল হলে বদলান।",
-                    "1. Upload the offer and correct any reading errors.",
-                  )}
-                </p>
-                <p>
-                  {t(
-                    "২. নমুনায় একই অনুমতির দুটি চাকরির বেতন মিলিয়ে দেখুন। একটি লাইসেন্স চাকরির নিশ্চয়তা দেয় না।",
-                    "2. Compare two salaries in the sample. A licence alone does not confirm your job.",
-                  )}
-                </p>
-                <p>
-                  {t(
-                    "৩. চুক্তি যোগ করুন। আয় বদলালে কত মাসে খরচ ওঠে দেখুন।",
-                    "3. Add the contract. Compare how long it takes to recover costs.",
-                  )}
-                </p>
-                <div className="info">
-                  <p>{advice}</p>
-                  {official}
-                </div>
-                <p>
-                  {t(
-                    "এখানে ৯টি দেশের ২১টি সরকারি অনুমতির ৫০টি চাকরি আর এজেন্সি তালিকার কপি আছে। সৌদি আরব, আমিরাত, কাতার ও মালয়েশিয়ার অনুমতি এখনো নেই। ২৩টি দেশের সাধারণ তথ্যও আছে, তবে তা দিয়ে চাকরি যাচাই হয় না।",
-                    "Covers 50 jobs from 21 government permissions in 9 countries and a dated agency list. Saudi Arabia, the UAE, Qatar and Malaysia are not included yet. General facts for 23 countries are also here, but they cannot verify a job.",
-                  )}
-                </p>
-                <button className="button primary" onClick={() => trySample()}>
-                  {t("নমুনা দিয়ে দেখুন", "Try a sample")}
-                  <ArrowRight />
-                </button>
-              </>
-            )}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={confirmed}
+                            onChange={(e) => confirm(e.target.checked)}
+                          />
+                          {t("আমি পড়ে দেখেছি", "I reviewed the draft")}
+                        </label>
+                        <div className="row space">
+                          <button
+                            disabled={!confirmed}
+                            className="button"
+                            onClick={() => window.print()}
+                          >
+                            <Printer />
+                            {t("প্রিন্ট বা পিডিএফ", "Print or PDF")}
+                          </button>
+                          <a
+                            href="https://www.grs.gov.bd/"
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {t("সরকারি পোর্টাল ↗", "Government portal ↗")}
+                          </a>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <small>
+                    {t(
+                      "ট্যাব বন্ধ করলে লেখা থাকবে না। রাখতে চাইলে সেভ করুন।",
+                      "Closing the tab loses your entries. Save to keep them.",
+                    )}
+                  </small>
+                </>
+              )}
+              {screen === "help" && (
+                <>
+                  {back}
+                  <h2 className="hero">{helpTitle}</h2>
+                  <p>{hint}</p>
+                  <p>
+                    {t(
+                      "১. ছবি দিন। ঠিকভাবে পড়েছে কি না দেখুন। ভুল হলে বদলান।",
+                      "1. Upload the offer and correct any reading errors.",
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      "২. নমুনায় একই অনুমতির দুটি চাকরির বেতন মিলিয়ে দেখুন। একটি লাইসেন্স চাকরির নিশ্চয়তা দেয় না।",
+                      "2. Compare two salaries in the sample. A licence alone does not confirm your job.",
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      "৩. চুক্তি যোগ করুন। আয় বদলালে কত মাসে খরচ ওঠে দেখুন।",
+                      "3. Add the contract. Compare how long it takes to recover costs.",
+                    )}
+                  </p>
+                  <div className="info">
+                    <p>{advice}</p>
+                    {official}
+                  </div>
+                  <p>
+                    {t(
+                      "এখানে ৯টি দেশের ২১টি সরকারি অনুমতির ৫০টি চাকরি আর এজেন্সি তালিকার কপি আছে। সৌদি আরব, আমিরাত, কাতার ও মালয়েশিয়ার অনুমতি এখনো নেই। ২৩টি দেশের সাধারণ তথ্যও আছে, তবে তা দিয়ে চাকরি যাচাই হয় না।",
+                      "Covers 50 jobs from 21 government permissions in 9 countries and a dated agency list. Saudi Arabia, the UAE, Qatar and Malaysia are not included yet. General facts for 23 countries are also here, but they cannot verify a job.",
+                    )}
+                  </p>
+                  <button
+                    className="button primary"
+                    onClick={() => trySample()}
+                  >
+                    {t("নমুনা দিয়ে দেখুন", "Try a sample")}
+                    <ArrowRight />
+                  </button>
+                </>
+              )}
             </div>
             <div className="more">
               {(home || (screen === "report" && r?.destination)) && (
@@ -3298,8 +3420,8 @@ function App() {
                   <small>
                     {hint}{" "}
                     {t(
-                      "ছবি বা পিডিএফ সর্বোচ্চ ৫ এমবি, ৫ পাতা।",
-                      "Photo or PDF up to 5 MB and 5 pages.",
+                      "ছবি বা পিডিএফ সর্বোচ্চ ১২ এমবি, ৫ পাতা।",
+                      "Photo or PDF up to 12 MB and 5 pages.",
                     )}
                   </small>
                   <div className="row">

@@ -209,7 +209,7 @@ class API(IsolatedAsyncioTestCase):
         status, _, _ = await call("POST", "/api/check", {"offer": "sample"},
                                   **{"content-type":"text/plain"})
         self.assertEqual(status, 415)
-        status, _, _ = await call("POST", "/api/read", b"z" * (5 * 1024**2 + 1))
+        status, _, _ = await call("POST", "/api/read", b"z" * (12 * 1024**2 + 1))
         self.assertEqual(status, 413)
         with patch("backend.main.extract", return_value={"text": "synthetic"}):
             for _ in range(11):

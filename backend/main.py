@@ -31,7 +31,7 @@ from .voice import router as voice
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend" / "dist"
-LIMIT = 5 * 1024 * 1024
+LIMIT = 12 * 1024 * 1024
 UPLOADS = BoundedSemaphore(4)
 
 
