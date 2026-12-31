@@ -1,0 +1,20 @@
+# Free public demo. The database lives inside the container and is refilled on every start.
+services:
+  - type: web
+    name: probashkhata
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PK_REPORT_KEY
+        generateValue: true
+      # Only Render's own proxy can reach the container, so its forwarded address is trusted.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"

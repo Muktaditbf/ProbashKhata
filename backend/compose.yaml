@@ -17,6 +17,7 @@ services:
     build: &build
       context: ..
       dockerfile: backend/Dockerfile
+      target: app
     depends_on:
       postgres:
         condition: service_healthy

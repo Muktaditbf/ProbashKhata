@@ -2,6 +2,7 @@
 !backend/
 backend/**
 !backend/*.py
+!backend/demo.sh
 !backend/agencies.json
 !backend/permissions.json
 !backend/destinations.json
@@ -20,6 +21,8 @@ frontend/**
 !docs/
 docs/**
 !docs/index.html
+!docs/img/
+!docs/img/**
 !shared/
 shared/**
 !shared/sample.json

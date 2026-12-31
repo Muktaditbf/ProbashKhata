@@ -87,7 +87,8 @@ async def secure(request: Request, call_next):
     origin = request.app.state.origin
     path = request.url.path
     write = request.method in ("POST", "PUT", "DELETE", "PATCH")
-    if origin and headers.get("host") != urlsplit(origin).netloc:
+    # Hosts probe the health path by internal address.
+    if origin and path != "/healthz" and headers.get("host") != urlsplit(origin).netloc:
         return JSONResponse({"detail": "invalid_host"}, 400)
     if write:
         if headers.get("sec-fetch-site", "same-origin") != "same-origin" or (
@@ -202,5 +203,6 @@ def documentation():
     return FileResponse(ROOT / "docs" / "index.html")
 
 
+app.mount("/docs/img", StaticFiles(directory=str(ROOT / "docs" / "img"), check_dir=False), name="docs")
 # Only public files are compressed. Private replies stay as they are.
 app.mount("/", GZipMiddleware(StaticFiles(directory=str(WEB), html=True, check_dir=False), 1000), name="web")

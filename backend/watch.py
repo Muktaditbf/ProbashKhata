@@ -42,7 +42,7 @@ FLAGS = {
     "no_interview": r"(?:no|without(?: any)?) interview|\binterview (?:lagbe|lage|hobe) na\b|(?:ইন্টারভিউ|সাক্ষাৎকার) (?:ছাড়া|লাগবে না|নেই)|start work immediately",
     "guarantee": r"(?:১০০ ?%|100 ?%|শতভাগ).{0,20}(?:গ্যারান্টি|নিশ্চিত|guarantee)|(?:visa|job|ভিসা|চাকরি) (?:is )?(?:guaranteed|গ্যারান্টি)",
     "visit_visa": r"(?:tourist|visit|free) visa|(?:টুরিস্ট|ট্যুরিস্ট|ভিজিট|ফ্রি) ভিসা",
-    "secret": r"কাউকে (?:কিছু )?(?:বলবেন|বইলেন|জানাবেন) না|গোপন রাখ|জানানোর দরকার (?:নাই|নেই)|\bkau?ke (?:kichu )?(?:bolben|boilen|janaben) na\b|\bgopon rakh|(?:do not|don't|don’t) tell (?:anyone|anybody)",
+    "secret": r"কাউকে (?:কিছু )?(?:বলবেন|বইলেন|জানাবেন) না|গোপন রাখ|জানানোর দরকার (?:নাই|নেই)|\bkau?ke (?:kichu )?(?:bolben|boilen|janaben) na\b|\bkaro (?:sathe|shathe|kache|kase) (?:kotha |kichu )?(?:bolben|boilen|janaben) na\b|\bgopon rakh|(?:do not|don't|don’t) tell (?:anyone|anybody)",
     "passport": r"\boriginal passport\b.{0,35}\b(?:courier|pathan|joma|send|submit)\b|পাসপোর্ট.{0,6}(?:এখনি|এখনই|আজই).{0,6}জমা|পাসপোর্ট.{0,25}(?:জমা রাখ|আমাদের কাছে থাক|রেখে দে)|" + WARNINGS["passport"],
     "no_receipt": r"রসিদ (?:ছাড়া|হবে না|দেওয়া হবে না)|" + WARNINGS["receipt"] + r"|(?:no|without) receipt|\b(?:rosh?id|receipt|risit)\b.{0,12}\b(?:lagbe na|parbo na|debo na|dibo na|hobe na|pore)\b",
 }
