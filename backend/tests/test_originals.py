@@ -49,3 +49,13 @@ class Originals(TestCase):
         with self.assertRaises(DocumentError) as caught:
             extract_pages(file.getvalue())
         self.assertIn(caught.exception.detail, {"review_text", "ocr_unavailable"})
+
+    def test_state_notice(self):
+        def check(pay="১৭০০", number="৪৯.০২.০০০০.০০০.০০০.৯৯.০০০৯.২৬/৩১৫৫", day="০৫.১১.২০২৬", firm="DHL SUPPLY CHAIN"):
+            text = f"বোয়েসেল\nবিজ্ঞপ্তি নম্বর: {number} তারিখ: {day}\nমালয়েশিয়ার {firm} (MALAYSIA) SDN. BHD.\n"
+            return analyze(Check(offer=text + NOTICE.format(second=pay).replace("১৭০০", pay)))["circular"]
+        found = check()
+        self.assertEqual((found["samePay"], found["sameJobs"], found["closed"]), (True, True, True))
+        self.assertFalse(check(pay="২৭০০")["samePay"])
+        for changed in (dict(number="৪৯.০২.০০০০.০০০.০০০.৯৯.০০০৯.২৬/৩১৫৬"), dict(day="০৬.১১.২০২৬"), dict(firm="RED RIVER")):
+            self.assertIsNone(check(**changed), changed)

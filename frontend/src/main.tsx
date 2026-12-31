@@ -67,6 +67,19 @@ type Report = {
   mixedDestinations: boolean;
   localPay: LocalAmount | null;
   stated: { employer: string | null; jobs: string[]; boesl: boolean };
+  circular: {
+    notice: string;
+    date: string;
+    closes: string;
+    closed: boolean;
+    employer: string;
+    jobs: string[];
+    currency: string;
+    pay: number;
+    url: string;
+    sameJobs: boolean | null;
+    samePay: boolean | null;
+  } | null;
   localContractPay: LocalAmount | null;
   rl: string;
   sample: boolean;
@@ -1044,6 +1057,26 @@ function App() {
   }
   function gaps(x: Report) {
     const list: string[] = [];
+    if (x.circular) {
+      list.push(
+        t(
+          "এই নম্বরের বিজ্ঞপ্তি সরকারি ওয়েবসাইটে আছে। তবে যে কাগজটি দিয়েছে সে বোয়েসেলের লোক কি না, তা এতে জানা যায় না।",
+          "This notice is on the government website. That does not show whether the person who gave it to you works for BOESL.",
+        ),
+      );
+      const last = new Date(x.circular.closes + "T00:00").toLocaleDateString(
+        en ? "en-GB" : "bn-BD",
+        { day: "numeric", month: "long", year: "numeric" },
+      );
+      if (x.circular.closed)
+        list.push(
+          t(
+            `আবেদনের শেষ দিন ছিল ${last}। কেউ এখন আবেদন করিয়ে দেবে বললে বিশ্বাস করবেন না।`,
+            `Applications closed on ${last}. Do not trust anyone who offers to apply for you now.`,
+          ),
+        );
+      return list;
+    }
     if (x.missingRL && x.stated.boesl)
       list.push(
         t(
@@ -1282,14 +1315,18 @@ function App() {
             lines: [
               ...(uses("check") && r
                 ? [
-                    statuses[r.status],
+                    r.circular
+                      ? t("সরকারি বিজ্ঞপ্তি", "Government notice") + " — " + r.circular.notice
+                      : statuses[r.status],
                     deltaText(r),
                     r.reference
                       ? t("অনুমতিতে এই পদ", "This job in the permission") +
                         " — " +
                         `${r.reference[0]}, ${r.reference[1]}, ${officialPay(r).join(" ")}`
                       : "",
-                    r.url ? t("উৎস", "Source") + " — " + r.url : "",
+                    r.url || r.circular
+                      ? t("উৎস", "Source") + " — " + (r.url ?? r.circular?.url)
+                      : "",
                   ]
                 : []),
               ...(uses("slip") ? slipLines() : []),
@@ -1415,6 +1452,13 @@ function App() {
             : "",
       );
     const unknown: Cell = [t("পাওয়া যায়নি", "Not found"), true];
+    // Our copy is small. Never suggest that the government itself has no record.
+    const absent: Cell = [t("আমাদের কাছে নেই", "Not in our copy"), true];
+    const notice = r.circular;
+    const tell = (same?: boolean | null): Tone => (same == null ? "nil" : same ? "ok" : "bad");
+    const posts = (list: string[]): Cell => [
+      list.length > 1 ? t(`${n(list.length)}টি পদ`, `${list.length} jobs`) : list[0],
+    ];
     const job: Cell = r.reference ? [r.reference[1]] : unknown;
     const same =
       r.reference &&
@@ -1432,27 +1476,33 @@ function App() {
     const rows = [
       line(
         "job",
-        (face === "g" ? r.reference : same) ? "ok" : "nil",
+        face === "g" && notice
+          ? tell(notice.sameJobs)
+          : (face === "g" ? r.reference : same)
+            ? "ok"
+            : "nil",
         r.reference || !jobText ? job : [jobText],
-        job,
+        notice ? posts(notice.jobs) : r.reference ? job : absent,
         same ? job : unknown,
       ),
       line(
         "pay",
-        gap == null ? "nil" : gap ? "bad" : "ok",
+        face === "g" && notice ? tell(notice.samePay) : gap == null ? "nil" : gap ? "bad" : "ok",
         amount(offerPay, r.localPay),
         p
           ? [p.currency === "USD" && p.low === p.high ? usd(p.low) : officialPay(r)[0]]
-          : unknown,
+          : notice
+            ? [`${notice.currency} ${n(notice.pay)}`]
+            : absent,
         amount(r.contractPay, r.localContractPay),
         gap ? signed(face === "g" ? gap : -gap) : undefined,
       ),
       line("food", judge("food"), eat("offer"), blank, eat("contract")),
       line(
         "money",
-        rush || late ? "bad" : "nil",
+        rush || late ? "bad" : notice && has("offer", "no_worker_cost") ? "ok" : "nil",
         asked,
-        r.fee ? [t("সীমা ", "Limit ") + tk(r.fee.limit)] : blank,
+        notice ? [t("লাগবে না", "Nothing to pay")] : r.fee ? [t("সীমা ", "Limit ") + tk(r.fee.limit)] : blank,
         cell(""),
       ),
     ];
@@ -1485,13 +1535,22 @@ function App() {
             t("কাজের নাম মিলেছে", "The job matches"),
             c
               ? t("অফার আর চুক্তি একই কাজের।", "Both papers are for the same job.")
+              : x.circular
+                ? t(
+                    "সরকারি বিজ্ঞপ্তিতে একই কোম্পানি আর একই পদ আছে।",
+                    "The government notice has the same company and jobs.",
+                  )
               : t(
                   "এই কাজের অনুমতি আছে। তবে যে টাকা চাইছে সে এজেন্সির লোক কি না, তা এতে জানা যায় না।",
                   "This job has a permission. That does not show whether the person asking for money works for the agency.",
                 ),
             t(
-              "আপনি কি এই এজেন্সির লোক? পরিচয়পত্র দেখান।",
-              "Do you work for this agency? Please show me your ID.",
+              x.circular
+                ? "আপনি কি বোয়েসেলের লোক? পরিচয়পত্র দেখান।"
+                : "আপনি কি এই এজেন্সির লোক? পরিচয়পত্র দেখান।",
+              x.circular
+                ? "Do you work for BOESL? Please show me your ID."
+                : "Do you work for this agency? Please show me your ID.",
             ),
           ]
         : [
@@ -1508,6 +1567,27 @@ function App() {
             t(
               "কোন কোম্পানি, কোন কাজ? অনুমতির স্মারক নম্বর লিখে দিন।",
               "Which company and which job? Please write down the permission's memo number.",
+            ),
+          ];
+    if (row.key === "pay" && !c && x.circular && x.circular.samePay != null)
+      return x.circular.samePay
+        ? [
+            t("বেতন মিলেছে", "The pay matches"),
+            t(
+              "কাগজ আর সরকারি বিজ্ঞপ্তিতে একই মাসিক মূল বেতন লেখা।",
+              "The paper and the government notice state the same basic monthly pay.",
+            ),
+            t("এই বেতন কি চুক্তিতেও লেখা থাকবে?", "Will the contract state this pay too?"),
+          ]
+        : [
+            t("বেতন মেলেনি", "The pay is different"),
+            t(
+              `সরকারি বিজ্ঞপ্তিতে ${x.circular.currency} ${n(x.circular.pay)} লেখা। কাগজটি বদলানো হতে পারে।`,
+              `The government notice says ${x.circular.currency} ${x.circular.pay}. The paper may have been changed.`,
+            ),
+            t(
+              "সরকারি বিজ্ঞপ্তিতে অন্য বেতন লেখা কেন? লিখে দিন।",
+              "Why does the government notice state a different pay? Please put it in writing.",
             ),
           ];
     if (row.key === "pay") {
@@ -1948,8 +2028,22 @@ function App() {
                     </>
                   ) : (
                     <>
-                      {statuses[r.status] + t("। ", ". ")}
-                      {r.gap ? (
+                      {r.circular
+                        ? r.circular.samePay === false || r.circular.sameJobs === false
+                          ? t(
+                              "কাগজের সঙ্গে সরকারি বিজ্ঞপ্তি মেলে না। ",
+                              "The paper does not match the government notice. ",
+                            )
+                          : t("সরকারি বিজ্ঞপ্তিতে এই কাজ আছে। ", "This job is in a government notice. ")
+                        : statuses[r.status] + t("। ", ". ")}
+                      {r.circular ? (
+                        r.circular.closed
+                          ? t(
+                              "এতে টাকা লাগে না, আর আবেদনের সময় শেষ।",
+                              "It costs nothing, and applications have closed.",
+                            )
+                          : t("এতে টাকা লাগে না।", "It costs nothing.")
+                      ) : r.gap ? (
                         <strong>
                             {r.gap < 0
                               ? t(
@@ -2564,7 +2658,11 @@ function App() {
                                       ? " · " + r.directory.validity
                                       : "")
                                   : r.stated.boesl && r.missingRL
-                                    ? t(
+                                    ? r.circular ? (
+                                        <a href={r.circular.url} target="_blank" rel="noreferrer">
+                                          {t("সরকারি বিজ্ঞপ্তি দেখুন ↗", "See the government notice ↗")}
+                                        </a>
+                                      ) : t(
                                         "কাগজে বোয়েসেলের নাম। boesl.gov.bd-তে মিলিয়ে নিন।",
                                         "The paper names BOESL. Confirm on boesl.gov.bd.",
                                       )

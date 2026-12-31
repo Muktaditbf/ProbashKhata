@@ -12,6 +12,7 @@ from .registry import DIRECTORY, CHECKED, SOURCE
 from .permissions import PERMISSIONS, Job, cited, dated
 from .evidence import SENTENCES, TERMS, findings, compare_terms
 from .stated import stated as read_names
+from .circulars import circular
 
 # Fictional rows for the sample. Never mix them into the published permissions.
 DEMO = dict(currency="USD", basis="basic_monthly", fee=None, country=["Vietnam", "ভিয়েতনাম"], jobs=[
@@ -198,6 +199,7 @@ def analyze(query):
         if len(matches) == 1 and not mixed and any(contains(text, clean(name)) for name in permission["country"])
         else None
     )
+    names = read_names(query.offer)
     stated = pay_line(text)
     pay = usd(stated)
     different_job = bool(target and (
@@ -259,7 +261,8 @@ def analyze(query):
         destination=code,
         mixedDestinations=mixed,
         localPay=local,
-        stated=read_names(query.offer),
+        stated=names,
+        circular=None if mixed else circular(text, code, names["jobs"], local, basis(stated), today),
         localContractPay=local_contract,
         fee=fee,
         terms=terms,
