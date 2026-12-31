@@ -8,6 +8,8 @@
 
 SEU CS Spark 2026, Round 1 · Domain B · SDG 10, target 10.7 (safe and responsible migration)
 
+### [Open the live app](https://probashkhata.onrender.com) · [Read the docs](https://probashkhata.onrender.com/docs)
+
 [Try it in 2 minutes](#try-it-in-2-minutes) · [Features](#features) · [How it works](#how-it-works) · [Architecture](#system-architecture) · [Test results](#what-we-measured) · [Limitations](#limitations-we-know-about) · [AI disclosure](#third-party-work-and-ai-disclosure)
 
 </div>
@@ -82,7 +84,7 @@ All data shown is invented.
 
 ## Try it in 2 minutes
 
-1. Open the app. No sign-up is needed. Tap **EN** for English.
+1. Open [the live app](https://probashkhata.onrender.com). No sign-up is needed. Tap **EN** for English.
 2. Tap **Overstated pay**. You see "Don't pay yet", with $345 against $300.
 3. Open **Cost**. The payback time grows from 24 to 32 months.
 4. Upload `test-files/11-saudi-offer-phone-photo.jpg`, check the text, then tap **Check offer**.
@@ -238,6 +240,7 @@ It should stay free for workers. The plan is to reach them through training cent
 - Poor scans can still give wrong digits. That is why the worker checks the text.
 - The rules know common wording. New wording can be missed.
 - Government sites sometimes refuse or time out, more so from abroad. The app then says that it is using its dated copy.
+- **On the live demo, the OEP job circular list does not open.** When we checked on 31 December 2026, the OEP site did not open for our host in Singapore, though it opened from Bangladesh. The RAIMS agency register, the ministry notice search and the news search did work from the live demo.
 - We could not use BMET or BOESL pages live, because of errors in their security certificates.
 - User reports are not verified. A person can make false ones, so each connection counts once and reports fade after two years.
 - Voice and AI reading need internet and a free Google quota, which can run out.
@@ -246,7 +249,7 @@ It should stay free for workers. The plan is to reach them through training cent
 
 **What is simulated:** the DEMO-01 job, company, agency and permission, the three home page samples, the default cost figures, all demo account cases, and test files 01 to 09 and 11. The government lists, the news search and the 50 job rows are real.
 
-**On the free demo server** the database starts fresh whenever the server restarts, so accounts made there will disappear. The first visit after a quiet period can take about a minute.
+**On the free demo server** the database starts fresh whenever the server restarts, so accounts made there will disappear. The first visit after a quiet period can take about a minute. The host is small, so reading a photo took 7 to 17 seconds in our test.
 
 ## Run it yourself
 

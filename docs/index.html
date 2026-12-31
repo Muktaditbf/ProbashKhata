@@ -175,7 +175,7 @@ Ajkei 50 hazar taka bkash koren. Money receipt pore dibo.</code></pre>
 <h2>Test results</h2>
 <p>All tests ran on our own computer on 31 December 2026.</p>
 <div class="scroll"><table><thead><tr><th scope="col">Test</th><th scope="col">Result</th></tr></thead><tbody><tr><td>Backend and frontend unit tests</td><td>139 of 139, and 12 of 12</td></tr><tr><td>New offer messages, first try</td><td><b>24 of 30</b> read fully right</td></tr><tr><td>Warning signs in new wording, first try</td><td><b>17 of 20</b></td></tr><tr><td>41 invented broker messages, after fixes</td><td>Pay found in 33, wrong in 0, the rest left unknown. 22 of 22 scams warned, 13 of 22 before the fixes. No false alarm on 19 ordinary offers</td></tr><tr><td>Facts in 24 real public circulars, after fixes</td><td>78 of 78, up from 70</td></tr><tr><td>Wrong letters on eight invented bad photos</td><td>From about 20% to under 2%</td></tr><tr><td>600 page reads, 30 at a time</td><td>All succeeded, median 33 ms</td></tr></tbody></table></div>
-<p>We wrote most of these messages and fixed the rules after seeing the mistakes, so the higher numbers are optimistic. The two first-try numbers are the fairer guide. The free host is much slower than our computer.</p>
+<p>We wrote most of these messages and fixed the rules after seeing the mistakes, so the higher numbers are optimistic. The two first-try numbers are the fairer guide. The free host is much slower than our computer: reading a photo there took 7 to 17 seconds.</p>
 </section>
 
 <section id="impact">
@@ -201,6 +201,7 @@ Ajkei 50 hazar taka bkash koren. Money receipt pore dibo.</code></pre>
 <li>It holds 50 job rows from 9 countries. Many true offers will show "not known".</li>
 <li>An offer is compared with a permission's pay only in US dollars on the same basis.</li>
 <li>Government sites can refuse or time out, more so from abroad. The app then says that it uses its dated copy.</li>
+<li><b>On this live demo, the OEP job circular list does not open.</b> When we checked on 31 December 2026, the OEP site did not open for our host in Singapore, though it opened from Bangladesh. The RAIMS agency register, the ministry notice search and the news search did work.</li>
 <li>BMET and BOESL pages are not read live, because their security certificates have errors.</li>
 <li>User reports can be false. Each connection counts once and reports fade after two years.</li>
 <li>It has not been tested on a wide range of real phones or with a screen reader.</li>
